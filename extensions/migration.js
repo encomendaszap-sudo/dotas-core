@@ -1,6 +1,6 @@
 /**
  * 01 — Documentação e agente
- * SERVIÇO: dotas.migration | VERSÃO: 1.0.0
+ * SERVIÇO: dotas.migration | VERSÃO: 1.0.1
  * Gerenciador universal; sem SQL próprio. Adaptadores confiáveis são responsáveis
  * por persistência, bloqueio distribuído, atomicidade e recuperação.
  * AGENTE: nunca simule execução; preserve dados; não execute DDL na carga.
@@ -16,6 +16,7 @@
  * Métodos opcionais delegados recebem os argumentos originais; ausência rejeita.
  * Planos vinculados ao checksum e à estrutura observada; aprovação local não
  * substitui autorização no servidor. Operações destrutivas exigem aprovação explícita.
+ * HISTÓRICO: 1.0.1 — validação JSON, colunas, risco conservador e checksums.
  * Limites: sem adaptadores reais nesta versão inicial; testes de contrato não
  * comprovam atomicidade, persistência ou compatibilidade de bancos.
  */
@@ -32,6 +33,12 @@ const contract=Object.freeze({version:"1.0.0",required:Object.freeze(required.sl
 // 03 — Funções privadas universais
 const fail=(code,message)=>{throw Object.assign(Error(message),{code})};
 const clone=x=>JSON.parse(JSON.stringify(x));
+const identifier=x=>typeof x==="string"&&/^[A-Za-z_][A-Za-z0-9_]*$/.test(x)&&!["__proto__","constructor","prototype"].includes(x);
+function jsonValue(x,seen=new Set()){
+ if(x===null||typeof x==="string"||typeof x==="boolean"||(typeof x==="number"&&Number.isFinite(x)))return;
+ if(typeof x!=="object"||seen.has(x)||(!Array.isArray(x)&&![Object.prototype,null].includes(Object.getPrototypeOf(x))))fail("JSON","Definição não serializável");
+ seen.add(x);for(const [k,v] of Object.entries(x)){if(["__proto__","constructor","prototype"].includes(k))fail("JSON","Chave reservada");jsonValue(v,seen)}seen.delete(x);
+}
 const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const canonical=x=>Array.isArray(x)?x.map(canonical):object(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
 const checksum=async x=>Array.from(new Uint8Array(await root.crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(canonical(x))))),b=>b.toString(16).padStart(2,"0")).join("");
@@ -39,29 +46,29 @@ const idle=()=>{if(busy)fail("BUSY","Execução ativa")};
 const adapter=()=>adapters.get(config.adapter)||fail("ADAPTER","Adaptador não selecionado");
 const call=async(name,...args)=>{const a=adapter();if(typeof a[name]!=="function")fail("UNSUPPORTED",name);return a[name](...args)};
 const record=(type,data)=>{auditLog.push({type,time:new Date().toISOString(),...data})};
-const validManifest=m=>{if(!object(m)||typeof m.version!=="string"||!m.version||!object(m.tables))fail("MANIFEST","Manifesto inválido");for(const [name,t] of Object.entries(m.tables)){if(!name||!object(t)||!object(t.columns))fail("MANIFEST","Tabela inválida: "+name)}return true};
-const validOperation=o=>{if(!object(o)||!structural.includes(o.type)||!Array.isArray(o.args))fail("OPERATION","Operação inválida");return true};
-const validMigration=m=>{if(!object(m)||typeof m.id!=="string"||!m.id||typeof m.version!=="string"||!m.version||!Array.isArray(m.up)||!m.up.length||!Array.isArray(m.dependsOn??[])||!(m.dependsOn??[]).every(x=>typeof x==="string"))fail("MIGRATION","Migração inválida");m.up.forEach(validOperation);if(m.down!==undefined){if(!Array.isArray(m.down))fail("MIGRATION","down inválido");m.down.forEach(validOperation)}return true};
+const validManifest=m=>{jsonValue(m);if(!object(m)||typeof m.version!=="string"||!m.version||!object(m.tables))fail("MANIFEST","Manifesto inválido");for(const [name,t] of Object.entries(m.tables)){if(!identifier(name)||!object(t)||!object(t.columns)||!Object.keys(t.columns).length)fail("MANIFEST","Tabela inválida: "+name);for(const [column,def] of Object.entries(t.columns)){if(!identifier(column)||!object(def)||typeof def.type!=="string"||!def.type.trim())fail("MANIFEST","Coluna inválida: "+column)}}return true};
+const validOperation=o=>{jsonValue(o);if(!object(o)||!structural.includes(o.type)||!Array.isArray(o.args))fail("OPERATION","Operação inválida");return true};
+const validMigration=m=>{jsonValue(m);if(!object(m)||typeof m.id!=="string"||!m.id||typeof m.version!=="string"||!m.version||!Array.isArray(m.up)||!m.up.length||!Array.isArray(m.dependsOn??[])||!(m.dependsOn??[]).every(x=>typeof x==="string"))fail("MIGRATION","Migração inválida");m.up.forEach(validOperation);if(m.down!==undefined){if(!Array.isArray(m.down))fail("MIGRATION","down inválido");m.down.forEach(validOperation)}return true};
 const ordered=()=>{const result=[],seen=new Set(),visiting=new Set();function visit(id){if(seen.has(id))return;if(visiting.has(id))fail("CYCLE",id);const m=migrations.get(id)||fail("DEPENDENCY",id);visiting.add(id);for(const d of m.dependsOn??[])visit(d);visiting.delete(id);seen.add(id);result.push(m)}for(const id of migrations.keys())visit(id);return result};
 const history=async()=>{const h=await call("getMigrationHistory");if(!Array.isArray(h))fail("HISTORY","Histórico inválido");return h};
 const applied=async()=>{const map=new Map();for(const h of await history()){if(h.status==="applied")map.set(h.id,h);if(h.status==="rolledBack")map.delete(h.id)}return map};
 const pending=async()=>{const a=await applied();for(const [id,h] of a){const m=migrations.get(id);if(!m||h.checksum!==await checksum(m))fail("DRIFT","Histórico divergente: "+id)}return ordered().filter(m=>!a.has(m.id))};
-const risk=ops=>ops.some(o=>!["createTable","createIndex","createView"].includes(o.type))?"high":"low";
+const risk=ops=>ops.length?"high":"low"; // Conservador até análise específica do adaptador.
 const diff=(expected,actual)=>{const out=[];for(const group of ["tables","views","triggers"]){const e=expected[group]??{},a=actual[group]??{};for(const k of new Set([...Object.keys(e),...Object.keys(a)])){if(!Object.hasOwn(a,k))out.push({group,name:k,kind:"missing"});else if(!Object.hasOwn(e,k))out.push({group,name:k,kind:"extra"});else if(JSON.stringify(canonical(e[k]))!==JSON.stringify(canonical(a[k])))out.push({group,name:k,kind:"changed"})}}return out};
 async function makePlan(ids,direction="up"){
- idle();const a=await applied();const list=ids.map(id=>migrations.get(id)||fail("MIGRATION",id));
+ idle();if(!Array.isArray(ids)||!["up","down"].includes(direction))fail("PLAN","Plano inválido");const selected=config.adapter;await pending();const a=await applied();const list=ids.map(id=>migrations.get(id)||fail("MIGRATION",id));
  if(new Set(ids).size!==ids.length)fail("PLAN","IDs duplicados");
  const state=new Set(a.keys());
  for(const m of list){if(direction==="up"){if(state.has(m.id)||!(m.dependsOn??[]).every(d=>state.has(d)))fail("PLAN","Ordem inválida: "+m.id);state.add(m.id)}else{if(!state.has(m.id)||!m.down?.length||ordered().some(x=>state.has(x.id)&&(x.dependsOn??[]).includes(m.id)))fail("ROLLBACK",m.id);state.delete(m.id)}}
  const ops=list.flatMap(m=>m[direction]);const p={id:root.crypto.randomUUID(),adapter:config.adapter,direction,ids:ids.slice(),schema:await checksum(await call("getSchema")),history:await checksum(await history()),definitions:await checksum(list),risk:risk(ops),approved:false};
- plans.set(p.id,p);return clone(p);
+ idle();if(selected!==config.adapter)fail("STALE","Adaptador alterado");plans.set(p.id,p);return clone(p);
 }
 async function execute(id){
  idle();const p=plans.get(typeof id==="string"?id:id?.id)||fail("PLAN","Plano inexistente");
  if(!p.approved||p.adapter!==config.adapter)fail("APPROVAL","Plano não autorizado");
  busy=true;controller=new AbortController();progress={total:p.ids.length,completed:0};
  try{return await call("withLock",async()=>{
- const list=p.ids.map(x=>migrations.get(x)||fail("MIGRATION",x));
+ await pending();const list=p.ids.map(x=>migrations.get(x)||fail("MIGRATION",x));
  if(p.schema!==await checksum(await call("getSchema"))||p.history!==await checksum(await history())||p.definitions!==await checksum(list))fail("STALE","Plano desatualizado");
  for(const m of list){if(controller.signal.aborted)fail("ABORT","Cancelado entre migrações");const h=await history();if(h.some(x=>["partial","running","unknown"].includes(x.status)))fail("RECOVERY","Recuperação necessária");
  const hash=await checksum(m);await call("applyMigration",clone(m),p.direction,{checksum:hash,signal:controller.signal,planId:p.id});
