@@ -32,7 +32,8 @@
  * Não inclua credenciais, dados privados ou autorização confiada ao navegador.
  * Validação e autorização de operações protegidas pertencem ao servidor.
  * Preserve contratos existentes; mudanças incompatíveis exigem autorização.
- * Cada extensão deve conter, imediatamente antes do registro, o seguinte cabeçalho:
+ * Estrutura obrigatória das extensões, nesta ordem: 01 documentação e agente; 02 configurações e constantes; 03 funções privadas universais; 04 recursos exclusivos do front-end; 05 recursos exclusivos do back-end; 06 funções públicas; 07 registro e exportação. Identifique seções sem implementação por comentário; não crie código vazio nem duplique lógica universal. Proteja APIs específicas por detecção de ambiente.
+ * Cada extensão deve conter, no início do arquivo, o seguinte cabeçalho:
  *   SERVIÇO: dotas.<nome> | VERSÃO: x.y.z
  *   FINALIDADE / RESPONSABILIDADES / AMBIENTES / DEPENDÊNCIAS
  *   AGENTE: regras específicas, invariantes e pontos que não devem ser alterados
@@ -93,7 +94,7 @@
         list: {value: () => Array.from(services.keys()), enumerable: true}
     });
 
-    // 02 — Serviços universais (futuras extensões)
+    // 02 — Serviços universais (registro pelas extensões externas)
 
     // 03 — Front-end (futuras extensões)
     if (environment === "browser") {
