@@ -103,3 +103,11 @@ Versão 1.1.0: núcleo inicial. Testes simulados de registro, consulta, ambiente
 ## AJAX 1.0.0
 
 No navegador, carregue `dotas.js` e depois `extensions/ajax.js`. No Node CommonJS, use `require('./extensions/ajax.js')` após importar o núcleo. A extensão registra `dotas.ajax` automaticamente. Exemplo: `await dotas.ajax.get('https://example.com/api')`. Retorna `{id,status,ok,url,headers,data}`. Consulte o cabeçalho da extensão para as 16 operações, opções e limites. Testes de integração pendentes.
+
+## Dotas Migration — 1.0.2
+
+Extensão independente em `extensions/migration.js`, com 108 funções públicas e zero dependências de produção. Carregue o Core antes da extensão no navegador; no Node.js, importe a extensão diretamente.
+
+O manifesto declara a estrutura, o contrato define a interface e o adaptador executa as operações nativas. `migrate()`, `runMigration()` e `rollback()` produzem planos; `approvePlan(id, {allowDestructive:true})` autoriza o plano localmente e `executePlan(id)` executa sob bloqueio do adaptador. A aprovação local não substitui autorização do servidor.
+
+Testes de contrato com adaptador simulado aprovados em Node.js 22 e 24 (Actions #21). Chromium em validação. Nenhum adaptador de banco real foi certificado. O Core permanece 1.1.0 até a conclusão da validação.
