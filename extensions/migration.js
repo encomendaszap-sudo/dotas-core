@@ -1,6 +1,6 @@
 /**
  * 01 — Documentação e agente
- * SERVIÇO: dotas.migration | VERSÃO: 1.0.4
+ * SERVIÇO: dotas.migration | VERSÃO: 1.0.5
  * Gerenciador universal; sem SQL próprio. Adaptadores confiáveis são responsáveis
  * por persistência, bloqueio distribuído, atomicidade e recuperação.
  * AGENTE: nunca simule execução; preserve dados; não execute DDL na carga.
@@ -81,7 +81,8 @@
  * DUPLICATE, DEPENDENCY, CYCLE, HISTORY, DRIFT, PLAN, APPROVAL, STALE,
  * BUSY, ABORT, RECOVERY, VERIFY, ROLLBACK, VERSION, UNSUPPORTED.
  * Registro, planos e auditoria local são voláteis; histórico durável é do adaptador.
- * HISTÓRICO: 1.0.4 — validação de referências estruturais.
+ * HISTÓRICO: 1.0.5 — confirmação após liberação do bloqueio e invalidação em falha.
+ * 1.0.4 — validação de referências estruturais.
  * 1.0.3 — proteção durante fechamento e invalidação após recuperação; estado mais recente do histórico.
  * 1.0.2 — invalidação de planos após mudanças de configuração e registros.
  * 1.0.1 — validação JSON, colunas, risco conservador e checksums.
@@ -155,15 +156,16 @@ async function execute(id){
  idle();const p=plans.get(typeof id==="string"?id:id?.id)||fail("PLAN","Plano inexistente");
  if(!p.approved||p.adapter!==config.adapter)fail("APPROVAL","Plano não autorizado");
  busy=true;controller=new AbortController();progress={total:p.ids.length,completed:0};
- try{return await call("withLock",async()=>{
+ const confirmed=[];let invoked=false;
+ try{await call("withLock",async()=>{if(invoked)fail("LOCK","Callback duplicado");invoked=true;
  await pending();const list=p.ids.map(x=>migrations.get(x)||fail("MIGRATION",x));
  if(p.schema!==await checksum(await call("getSchema"))||p.history!==await checksum(await history())||p.definitions!==await checksum(list))fail("STALE","Plano desatualizado");
  for(const m of list){if(controller.signal.aborted)fail("ABORT","Cancelado entre migrações");const h=await history();const latestById=new Map(h.map(x=>[x.id,x]));if(Array.from(latestById.values()).some(x=>["partial","running","unknown"].includes(x.status)))fail("RECOVERY","Recuperação necessária");
  const hash=await checksum(m);await call("applyMigration",clone(m),p.direction,{checksum:hash,signal:controller.signal,planId:p.id});
  const latest=(await history()).filter(x=>x.id===m.id).at(-1);if(latest?.status!==(p.direction==="up"?"applied":"rolledBack")||latest.checksum!==hash)fail("VERIFY","Histórico não confirmado: "+m.id);
- progress.completed++;record("migration",{id:m.id,direction:p.direction});}
- plans.delete(p.id);return clone(progress);
- });}catch(e){record("error",{code:e.code??"ERROR",message:String(e.message)});throw e}finally{busy=false;controller=null}
+ confirmed.push(m.id);if(!adapter().capabilities.atomicPlan)progress.completed++;}
+ return true;
+ });if(!invoked)fail("LOCK","Callback não executado");progress.completed=confirmed.length;for(const id of confirmed)record("migration",{id,direction:p.direction});plans.delete(p.id);return clone(progress);}catch(e){plans.delete(p.id);record("error",{code:e.code??"ERROR",message:String(e.message)});throw e}finally{busy=false;controller=null}
 }
 // 04 — Front-end: sem APIs exclusivas.
 // 05 — Back-end: execução nativa delegada.
