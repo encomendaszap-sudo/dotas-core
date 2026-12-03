@@ -39,7 +39,7 @@ Ler o código atual e os contratos; planejar brevemente; implementar apenas o es
 
 ## Versionamento
 
-Versão atual 1.1.0 (AJAX 1.0.0). SemVer: patch para correções, minor para adições compatíveis, major para quebra autorizada. Atualizar versão da biblioteca e da extensão afetada em mudanças funcionais, histórico e README. Alterações exclusivamente documentais não exigem incremento. Não alterar assinaturas existentes sem autorização.
+Versão atual 1.2.0 (AJAX 1.0.0; Migration 1.0.4). SemVer: patch para correções, minor para adições compatíveis, major para quebra autorizada. Atualizar versão da biblioteca e da extensão afetada em mudanças funcionais, histórico e README. Alterações exclusivamente documentais não exigem incremento. Não alterar assinaturas existentes sem autorização.
 
 ## Segurança e integração
 
@@ -51,8 +51,8 @@ Núcleo 1.0.0 importado do repositório Base. AJAX implementado em extensions/aj
 
 ## Migration — regras obrigatórias
 
-- Extensão `extensions/migration.js` 1.0.3; 108 funções públicas; sem SQL universal.
+- Extensão `extensions/migration.js` 1.0.4; 108 funções públicas; sem SQL universal.
 - Preservar as sete seções e a API pública. Manifestos e migrações devem ser JSON serializável.
 - Planejar, aprovar e executar separadamente. Invalidar planos quando configuração ou registros mudarem. Nunca executar alterações destrutivas automaticamente.
 - Adaptadores devem garantir bloqueio, histórico durável, verificação estrutural e recuperação. Não simular sucesso de recursos ausentes.
-- Testes de contrato em Node.js 22/24 aprovados no Actions #21; Chromium aprovado no Actions #21 (1.0.2); regressão 1.0.3 pendente. Adaptadores reais ainda não implementados. Não confundir teste simulado com certificação de banco.
+- Testes de contrato em Node.js 22/24 aprovados no Actions #31 (1.0.4); Chromium aprovado no Actions #21 (1.0.2); regressão 1.0.4 pendente. Adaptadores reais ainda não implementados. Não confundir teste simulado com certificação de banco.
