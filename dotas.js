@@ -1,5 +1,5 @@
 /**
- * DOTAS CORE — Núcleo universal | 1.1.0
+ * DOTAS CORE — Núcleo universal | 1.2.0
  * 01. FINALIDADE: registro e acesso direto a serviços independentes.
  * 02. AGENTE: leia este cabeçalho e a documentação da extensão antes de editar.
  * Preserve assinaturas públicas; mantenha código, documentação e testes juntos.
@@ -57,8 +57,8 @@
  * 04. USO: dotas.extend("math", {sum:(a,b)=>a+b}); dotas.math.sum(1,2).
  * Browser: script clássico; Node: require("./dotas.js") (CommonJS).
  * 05. LIMITES: registro em memória por contexto; sem sincronização entre contextos.
- * AJAX disponível em extensions/ajax.js; SQLite ainda não migrado. Não substitui a biblioteca existente nesta etapa.
- * 06. HISTÓRICO: 1.0.0 — núcleo inicial; 1.1.0 — suporte organizacional a extensões externas.
+ * AJAX e Migration disponíveis em extensions/; SQLite ainda não migrado. Não substitui a biblioteca existente nesta etapa.
+ * 06. HISTÓRICO: 1.0.0 — núcleo inicial; 1.1.0 — suporte organizacional a extensões externas; 1.2.0 — inclusão do Migration.
  */
 (function (root) {
     "use strict";
@@ -87,7 +87,7 @@
     }
 
     Object.defineProperties(dotas, {
-        version: {value: "1.1.0", enumerable: true},
+        version: {value: "1.2.0", enumerable: true},
         environment: {value: environment, enumerable: true},
         extend: {value: extend, enumerable: true},
         has: {value: name => services.has(name), enumerable: true},
