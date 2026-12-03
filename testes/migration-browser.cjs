@@ -35,6 +35,30 @@ async function main(){
  schema.tables.external=table;
  await assert.rejects(migration.executePlan(p.id),{code:"STALE"});
  await assert.rejects(migration.backup(),{code:"UNSUPPORTED"});
+ delete schema.tables.external;
+ p=await migration.migrate();migration.approvePlan(p.id,{allowDestructive:true});
+ journal.push({id:"interrupted",status:"partial"});
+ p=await migration.migrate();migration.approvePlan(p.id,{allowDestructive:true});
+ await assert.rejects(migration.executePlan(p.id),{code:"RECOVERY"});
+ journal.push({id:"interrupted",status:"failed"});
+ p=await migration.migrate();migration.approvePlan(p.id,{allowDestructive:true});
+ let release,entered;
+ const gate=new Promise(resolve=>{release=resolve});
+ const ready=new Promise(resolve=>{entered=resolve});
+ a.withLock=async fn=>{entered();await gate;return fn()};
+ const execution=migration.executePlan(p.id);
+ await ready;
+ assert.throws(()=>migration.configure({adapter:"test"}),{code:"BUSY"});
+ await assert.rejects(migration.executePlan(p.id),{code:"BUSY"});
+ assert.equal(migration.cancelMigration(),true);
+ release();
+ await assert.rejects(execution,{code:"ABORT"});
+ assert.deepEqual(schema.tables,{});
+ a.withLock=async fn=>fn();
+ p=await migration.migrate();migration.approvePlan(p.id,{allowDestructive:true});
+ a.recover=async()=>true;
+ await migration.recover();
+ await assert.rejects(migration.executePlan(p.id),{code:"PLAN"});
  console.log("PASS: Migration contract, approval, stale plans, rollback");
 }
 
