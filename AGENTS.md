@@ -58,5 +58,5 @@ Núcleo 1.0.0 importado do repositório Base. AJAX implementado em extensions/aj
 - Testes de contrato em Node.js 22/24 aprovados no Actions #31 (1.0.4); Chromium aprovado no Actions #21 (1.0.2); regressão 1.0.4 pendente. Adaptadores reais ainda não implementados. Não confundir teste simulado com certificação de banco.
 
 
-## SQLite — 1.4.2 / Migration — 1.0.5
-SQLite mantém 78 funções legadas, OPFS no navegador e node:sqlite no Node 22/24. Adaptador Migration suporta oito operações estruturais; carregue Migration antes de SQLite no navegador. Node usa transação de plano inteiro e bloqueio SQLite; navegador usa Web Locks para coordenar planos, sem garantia de isolamento de CRUD entre abas. Backup exportável; restauração e conversão de histórico legado ainda não habilitadas. A versão anterior 1.4.1 passou nos três ambientes no commit 9d177c4; novas versões aguardam regressão. Não usar em produção sem validação adicional.
+## SQLite — 1.5.0 / Migration — 1.0.5
+78 funções SQLite e 108 Migration. Node 22/24 e Chromium OPFS. Recuperação em destino separado; nunca sobrescrever banco ativo. Reconstrução restrita preserva índices simples e CHECK numéricos; UNIQUE por índice uq_, CHECK ck_, FK simples fk_ para chave primária única. Bloquear dependências de entrada, views, triggers e DDL não reconhecido. Carregar Migration antes de SQLite no navegador. Não misturar históricos legados. Versão 1.4.10 aprovada em Node 22/24; 1.5.0 aguarda CI. Não considerar pronta para produção sem validação adicional.
