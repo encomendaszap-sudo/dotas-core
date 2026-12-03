@@ -1,6 +1,6 @@
 /*
 01 — Documentação e agente
-SERVIÇO: dotas.sqlite | VERSÃO: 1.4.9
+SERVIÇO: dotas.sqlite | VERSÃO: 1.4.10
 Portabilidade Base: navegador/OPFS e Node >=22 com node:sqlite. Adaptador Migration Node e navegador; Node usa BEGIN IMMEDIATE no plano inteiro, navegador bloqueio local. Não converte histórico legado automaticamente. Backup Node via VACUUM INTO. Restauração Node para arquivo novo, sem substituir banco ativo; OPFS pendente.
 As funções estruturais legadas continuam disponíveis; não misturar os dois históricos.
 Dependências: Dotas Core, Dotas AJAX para rede, SQLite WASM remoto fixado.
@@ -406,9 +406,14 @@ function rebuildSimple(t,column,newType,check){
  if(api.listTables().some(n=>exec('PRAGMA foreign_key_list('+ident(n)+')').some(f=>n===t||f.table.toLowerCase()===t.toLowerCase())))throw Error('Dependência referencial');
  const original=objects.find(o=>o.type==='table'&&o.name===t)?.sql;
  const def=c=>ident(c.name)+' '+type(c.type)+(c.pk?' PRIMARY KEY':'')+(c.notnull?' NOT NULL':'');
- const expected='CREATE TABLE '+ident(t)+' ('+cols.map(def).join(',')+')';
+ const prefix='CREATE TABLE '+ident(t)+' ('+cols.map(def).join(',');
+ const suffix=original?.startsWith(prefix)?original.slice(prefix.length,-1):null;
+ const checks=[];let rest=suffix;
+ const pattern=/^,CONSTRAINT "?(ck_[A-Za-z0-9_]+)"? CHECK \("?(\w+)"? (>=|<=|!=|=|>|<) (-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)\)/i;
+ while(rest){const m=rest.match(pattern);if(!m)break;const [,name,column,operator,value]=m;if(!cols.some(c=>c.name===column)||!Number.isFinite(Number(value)))break;checks.push({name,column,operator,value:Number(value)});rest=rest.slice(m[0].length);}
+ const expected=prefix+checks.map(v=>',CONSTRAINT '+ident(v.name)+' CHECK ('+ident(v.column)+' '+v.operator+' '+String(v.value)+')').join('')+')';
  const indexes=exec('PRAGMA index_list('+ident(t)+')').filter(i=>i.origin!=='pk');
- if(original!==expected||cols.some(c=>c.dflt_value!==null||c.pk>1)||indexes.some(i=>i.origin!=='c'||i.partial))throw Error('Estrutura não suportada para reconstrução');
+ if(rest!==''||original!==expected||cols.some(c=>c.dflt_value!==null||c.pk>1)||indexes.some(i=>i.origin!=='c'||i.partial))throw Error('Estrutura não suportada para reconstrução');
  const indexSQL=indexes.map(i=>{
   const keys=exec('PRAGMA index_xinfo('+ident(i.name)+')').filter(x=>x.key);
   if(!keys.length||keys.some(x=>x.cid<0||x.desc||x.coll!=='BINARY'))throw Error('Índice complexo não suportado');
@@ -418,7 +423,8 @@ function rebuildSimple(t,column,newType,check){
  const names=cols.map(c=>ident(c.name)).join(',');
  const exact=cols.flatMap(c=>['typeof('+ident(c.name)+')','hex(CAST('+ident(c.name)+' AS BLOB))',ident(c.name)+' IS NULL']).join(',');
  const defs=cols.map(c=>!check&&c.name===column?ident(c.name)+' '+newType:def(c));
- if(check){const {name,column,operator,value}=check;if(!cols.some(c=>c.name===column)||!['>=','<=','>','<','=','!='].includes(operator)||typeof value!=='number'||!Number.isFinite(value)||!name.startsWith('ck_'))throw Error('CHECK inválido');defs.push('CONSTRAINT '+ident(name)+' CHECK ('+ident(column)+' '+operator+' '+String(value)+')');}
+ if(check?.remove){const i=checks.findIndex(v=>v.name===check.remove);if(i<0)throw Error('CHECK inexistente');checks.splice(i,1);}else if(check){const {name,column,operator,value}=check;if(!cols.some(c=>c.name===column)||!['>=','<=','>','<','=','!='].includes(operator)||typeof value!=='number'||!Number.isFinite(value)||!name.startsWith('ck_'))throw Error('CHECK inválido');if(checks.some(v=>v.name===name))throw Error('CHECK duplicado');checks.push({name,column,operator,value});}
+ for(const v of checks)defs.push('CONSTRAINT '+ident(v.name)+' CHECK ('+ident(v.column)+' '+v.operator+' '+String(v.value)+')');
  const before=exec('SELECT COUNT(*) AS n FROM '+ident(t))[0].n;
  exec('CREATE TABLE '+ident(tmp)+' ('+defs.join(',')+')');
  exec('INSERT INTO '+ident(tmp)+' ('+names+') SELECT '+names+' FROM '+ident(t));
@@ -454,6 +460,7 @@ function structural(action,a){
  return structural('createIndex',{table:t,name:v.name,columns:v.columns,unique:true});
  }
  case 'removeConstraint':{
+ if(typeof a.name==='string'&&a.name.startsWith('ck_'))return rebuildSimple(t,null,null,{remove:a.name});
  if(typeof a.name!=='string'||!a.name.startsWith('uq_')||!exec('PRAGMA index_list('+q+')').some(i=>i.name===a.name&&i.unique&&i.origin==='c'))throw Error('Restrição unique removível inexistente');
  return structural('dropIndex',{table:t,name:a.name});
  }
