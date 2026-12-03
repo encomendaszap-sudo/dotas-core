@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const dotas=require('../dotas.js');
 test('Node real e API',()=>{
- assert.equal(dotas.environment,'node');assert.equal(dotas.version,'1.1.0');
+ assert.equal(dotas.environment,'node');assert.equal(dotas.version,'1.2.0');
  assert.deepEqual(dotas.list(),[]);assert.equal(dotas('missing'),undefined);
  const service={sum:(a,b)=>a+b};assert.equal(dotas.extend('math',service),service);
  assert.equal(dotas('math'),service);assert.equal(dotas.math.sum(2,3),5);
