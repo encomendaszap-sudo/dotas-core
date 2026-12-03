@@ -1,7 +1,7 @@
 /*
 01 — Documentação e agente
-SERVIÇO: dotas.sqlite | VERSÃO: 1.4.0
-Portabilidade Base: navegador/OPFS e Node >=22 com node:sqlite. Adaptador Migration Node e navegador; bloqueio local apenas. Backup Node via VACUUM INTO. Restauração não habilitada.
+SERVIÇO: dotas.sqlite | VERSÃO: 1.4.1
+Portabilidade Base: navegador/OPFS e Node >=22 com node:sqlite. Adaptador Migration Node e navegador; Node usa BEGIN IMMEDIATE no plano inteiro, navegador bloqueio local. Não converte histórico legado automaticamente. Backup Node via VACUUM INTO. Restauração não habilitada.
 As funções estruturais legadas continuam disponíveis; não misturar os dois históricos.
 Dependências: Dotas Core, Dotas AJAX para rede, SQLite WASM remoto fixado.
 
@@ -295,13 +295,13 @@ const requestTransport=options=>{if(!isNode)return self.dotasRequest(options);co
 (function($){
 'use strict';
 
-let db, engine, opening, timer, running, name;
+let db, engine, opening, timer, running, name, migrationLocked=false;
 const locks=new Map(), receipts=new Map();
 function locked(id,fn){const prev=locks.get(id)||Promise.resolve();const next=prev.catch(()=>{}).then(fn);locks.set(id,next);return next.finally(()=>{if(locks.get(id)===next)locks.delete(id);});}
 const requests=new Map(), uid=()=>crypto.randomUUID(), now=()=>new Date().toISOString();
 const ident=s=>{if(typeof s!=='string'||!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(s)||s.toLowerCase().startsWith('_dotas_')||s.toLowerCase().startsWith('sqlite_'))throw Error('Identificador inválido');return '"'+s+'"';};
 const exec=(sql,bind=[])=>{if(!db)throw Error('SQLite não inicializado');return db.exec({sql,bind,rowMode:'object',returnValue:'resultRows'});};
-const tx=fn=>{exec('BEGIN IMMEDIATE');try{const v=fn();exec('COMMIT');return v;}catch(e){exec('ROLLBACK');throw e;}};
+const tx=fn=>{if(migrationLocked)throw Error('Migração em andamento');exec('BEGIN IMMEDIATE');try{const v=fn();exec('COMMIT');return v;}catch(e){exec('ROLLBACK');throw e;}};
 const json=JSON.stringify, parse=JSON.parse;
 const rows=(table,filters={},options={})=>{const keys=Object.keys(filters||{}), bind=[];let sql='SELECT * FROM '+ident(table);if(keys.length)sql+=' WHERE '+keys.map(k=>{if(filters[k]===null)return ident(k)+' IS NULL';bind.push(filters[k]);return ident(k)+' = ?';}).join(' AND ');if(options.orderBy)sql+=' ORDER BY '+ident(options.orderBy)+(options.order==='DESC'?' DESC':' ASC');if(options.limit!==undefined){if(!Number.isSafeInteger(options.limit)||options.limit<0)throw Error('Limite inválido');sql+=' LIMIT ?';bind.push(options.limit);}return exec(sql,bind);};
 const server=id=>{const r=exec('SELECT * FROM _dotas_servers WHERE id=?',[id])[0];if(!r)throw Error('Servidor inexistente');return {...parse(r.config),id:r.id};};
@@ -447,11 +447,14 @@ const migrationApi={
 Object.assign(api,migrationApi);
  // Adaptador nativo: transação SQLite inclui DDL e histórico durável.
  const migrationJournal=()=>exec('CREATE TABLE IF NOT EXISTS _dotas_core_history(seq INTEGER PRIMARY KEY,id TEXT NOT NULL,version TEXT NOT NULL,checksum TEXT NOT NULL,status TEXT NOT NULL)');
- const coreHistory=()=>{migrationJournal();return exec('SELECT id,version,checksum,status FROM _dotas_core_history ORDER BY seq')};
+ const coreHistory=()=>{migrationJournal();if(exec('SELECT 1 FROM _dotas_migrations WHERE applied=1 LIMIT 1').length)throw Error('Histórico legado ativo: conversão explícita necessária');return exec('SELECT id,version,checksum,status FROM _dotas_core_history ORDER BY seq')};
  const coreSchema=()=>({tables:Object.fromEntries(api.listTables().map(t=>[t,{columns:Object.fromEntries(api.describeTable(t).map(c=>[c.name,{type:c.type,notNull:!!c.notnull,primaryKey:!!c.pk}]))}]))});
  function coreApply(m,d,context){
   migrationJournal();
-  return tx(()=>{
+  const apply=()=>{
+   if(context.signal?.aborted)throw Error('Migração cancelada');
+   const latest=coreHistory().filter(h=>h.id===m.id).at(-1);
+   if(d==='up'&&latest?.status==='applied'||d==='down'&&(latest?.status!=='applied'||latest.checksum!==context.checksum))throw Error('Histórico incompatível');
    for(const o of m[d]){
     const [t,a,b]=o.args;
     if(o.type==='createTable'){
@@ -470,13 +473,13 @@ Object.assign(api,migrationApi);
    }
    if(exec('PRAGMA foreign_key_check').length)throw Error('Integridade referencial inválida');
    exec('INSERT INTO _dotas_core_history(id,version,checksum,status) VALUES (?,?,?,?)',[m.id,m.version,context.checksum,d==='up'?'applied':'rolledBack']);
-  });
+  };return migrationLocked?apply():tx(apply);
  }
  internalMigration={_coreSchema:coreSchema,_coreHistory:coreHistory,_coreApply:coreApply};
  if(isNode){
   const core=require('../dotas.js');if(!core.migration)require('./migration.js');
   let held=false;
-  core.migration.registerAdapter('sqlite',{capabilities:{transactionalDDL:true,operations:['createTable','dropTable','renameTable','addColumn','renameColumn','removeColumn','createIndex','dropIndex'],distributedLock:false},getSchema:async()=>coreSchema(),getMigrationHistory:async()=>coreHistory(),withLock:async fn=>{if(held)throw Error('SQLite ocupado');held=true;try{return await fn()}finally{held=false}},applyMigration:async(m,d,ctx)=>coreApply(m,d,ctx),checkIntegrity:async()=>api.checkIntegrity()});
+  core.migration.registerAdapter('sqlite',{capabilities:{transactionalDDL:true,operations:['createTable','dropTable','renameTable','addColumn','renameColumn','removeColumn','createIndex','dropIndex'],distributedLock:true},getSchema:async()=>coreSchema(),getMigrationHistory:async()=>coreHistory(),withLock:async fn=>{if(held)throw Error('SQLite ocupado');held=true;try{migrationJournal();exec('BEGIN IMMEDIATE');migrationLocked=true;try{const result=await fn();exec('COMMIT');return result}catch(e){exec('ROLLBACK');throw e}finally{migrationLocked=false}}finally{held=false}},applyMigration:async(m,d,ctx)=>coreApply(m,d,ctx),checkIntegrity:async()=>api.checkIntegrity()});
  }
 
 
