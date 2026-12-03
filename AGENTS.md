@@ -25,9 +25,13 @@ O mesmo agente pode assumir os papéis abaixo; não criar agentes ou cronogramas
 3. Auditor: testar sucesso, falhas, regressões, isolamento e segurança; corrigir problemas encontrados.
 4. Documentador: atualizar cabeçalhos, API, versões, exemplos, limitações e evidências.
 
+## Organização interna obrigatória
+
+Estrutura obrigatória das extensões, nesta ordem: 01 documentação e agente; 02 configurações e constantes; 03 funções privadas universais; 04 recursos exclusivos do front-end; 05 recursos exclusivos do back-end; 06 funções públicas; 07 registro e exportação. Identifique seções sem implementação por comentário; não crie código vazio nem duplique lógica universal. Proteja APIs específicas por detecção de ambiente.
+
 ## Contrato de novas extensões
 
-Antes do registro, documentar nome, versão, finalidade, responsabilidades, ambientes, dependências, regras específicas do agente, API completa (assinaturas, tipos, defaults, retornos, erros, efeitos), inicialização, exemplos, limitações, testes e histórico. Documentar cada função pública. Não acrescentar propriedades públicas sem contrato. Funções puras síncronas; I/O assíncrono por Promise. Não silenciar falhas.
+No cabeçalho inicial do arquivo, documentar nome, versão, finalidade, responsabilidades, ambientes, dependências, regras específicas do agente, API completa (assinaturas, tipos, defaults, retornos, erros, efeitos), inicialização, exemplos, limitações, testes e histórico. Documentar cada função pública. Não acrescentar propriedades públicas sem contrato. Funções puras síncronas; I/O assíncrono por Promise. Não silenciar falhas.
 
 ## Fluxo de implementação
 
