@@ -1,9 +1,9 @@
 /**
- * DOTAS CORE — Núcleo universal | 1.0.0
+ * DOTAS CORE — Núcleo universal | 1.1.0
  * 01. FINALIDADE: registro e acesso direto a serviços independentes.
  * 02. AGENTE: leia este cabeçalho e a documentação da extensão antes de editar.
  * Preserve assinaturas públicas; mantenha código, documentação e testes juntos.
- * Não introduza Observer, dependências externas ou arquivos auxiliares sem autorização.
+ * Não introduza Observer ou dependências externas sem autorização; use extensions/ para serviços.
  * Cada extensão deve documentar finalidade, versão, ambientes, dependências,
  * assinaturas, parâmetros, retornos, erros, exemplos, limitações e testes.
  * Registre dependências antes dos consumidores; evite dependências circulares.
@@ -15,7 +15,7 @@
  * compatibilidade e preservação de contratos. Leia o AGENTS.md raiz e este arquivo.
  * Antes de criar: identifique a necessidade, procure funções existentes e reutilize.
  * Não duplique serviços nem crie abstrações sem necessidade comprovada.
- * Mantenha toda a biblioteca neste arquivo; separe por seções, não por novos arquivos.
+ * Mantenha o núcleo neste arquivo; extensões independentes em extensions/<nome>.js.
  * Registre cada módulo uma única vez com dotas.extend("nome", service).
  * Nome do módulo: minúsculo, ASCII, sem hífen; métodos: camelCase, verbos claros.
  * Acesso público: dotas.nome.metodo(...); chamadas diretas, sem Observer ou eventos ocultos.
@@ -56,8 +56,8 @@
  * 04. USO: dotas.extend("math", {sum:(a,b)=>a+b}); dotas.math.sum(1,2).
  * Browser: script clássico; Node: require("./dotas.js") (CommonJS).
  * 05. LIMITES: registro em memória por contexto; sem sincronização entre contextos.
- * SQLite e AJAX ainda não migrados. Não substitui a biblioteca existente nesta etapa.
- * 06. HISTÓRICO: 1.0.0 — núcleo inicial, sem extensões de negócio.
+ * AJAX disponível em extensions/ajax.js; SQLite ainda não migrado. Não substitui a biblioteca existente nesta etapa.
+ * 06. HISTÓRICO: 1.0.0 — núcleo inicial; 1.1.0 — suporte organizacional a extensões externas.
  */
 (function (root) {
     "use strict";
@@ -86,7 +86,7 @@
     }
 
     Object.defineProperties(dotas, {
-        version: {value: "1.0.0", enumerable: true},
+        version: {value: "1.1.0", enumerable: true},
         environment: {value: environment, enumerable: true},
         extend: {value: extend, enumerable: true},
         has: {value: name => services.has(name), enumerable: true},
