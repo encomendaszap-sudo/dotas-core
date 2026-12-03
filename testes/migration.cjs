@@ -7,6 +7,9 @@ async function main(){
  migration.registerAdapter("test",a);migration.init({adapter:"test"});
  assert.throws(()=>migration.validateManifest({version:"1",tables:{x:{columns:{id:null}}}}));
  const table={columns:{id:{type:"integer"}}};
+ assert.equal(migration.validateManifest({version:"1",tables:{x:{...table,indexes:{idx:{columns:["id"]}},relations:{self:{columns:["id"],references:{table:"x",columns:["id"]}}}}}}),true);
+ assert.throws(()=>migration.validateManifest({version:"1",tables:{x:{...table,indexes:{idx:{columns:["missing"]}}}}}),{code:"MANIFEST"});
+ assert.throws(()=>migration.validateManifest({version:"1",tables:{x:{...table,relations:{bad:{columns:["id"],references:{table:"missing",columns:["id"]}}}}}}),{code:"MANIFEST"});
  migration.registerManifest({version:"1",tables:{x:table}});
  migration.registerMigration({id:"a",version:"1",up:[migration.createTable("x",table)],down:[migration.dropTable("x")]});
  let p=await migration.migrate();
