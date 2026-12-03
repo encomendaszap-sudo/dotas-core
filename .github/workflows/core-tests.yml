@@ -18,6 +18,7 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: node --check dotas.js
       - run: node --test testes/core.test.cjs
+      - run: node testes/ajax.cjs
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
