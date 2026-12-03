@@ -1,6 +1,6 @@
 /*
 01 — Documentação e agente
-SERVIÇO: dotas.sqlite | VERSÃO: 1.4.6
+SERVIÇO: dotas.sqlite | VERSÃO: 1.4.7
 Portabilidade Base: navegador/OPFS e Node >=22 com node:sqlite. Adaptador Migration Node e navegador; Node usa BEGIN IMMEDIATE no plano inteiro, navegador bloqueio local. Não converte histórico legado automaticamente. Backup Node via VACUUM INTO. Restauração Node para arquivo novo, sem substituir banco ativo; OPFS pendente.
 As funções estruturais legadas continuam disponíveis; não misturar os dois históricos.
 Dependências: Dotas Core, Dotas AJAX para rede, SQLite WASM remoto fixado.
@@ -249,8 +249,8 @@ Todas as chamadas públicas retornam Promise; use await e trate rejeições. Ini
 - createIndex(table,name,columns,options={}) — cria índice; unique opcional.
 - dropIndex(table,name) — remove índice criado explicitamente.
 - listIndexes(table) — metadados dos índices.
-- addConstraint(table,constraint) — indisponível, rejeita.
-- removeConstraint(table,name) — indisponível, rejeita.
+- addConstraint(table,constraint) — unique por índice nomeado uq_, sem reconstrução.
+- removeConstraint(table,name) — remove índice unique compatível uq_.
 - getSchema() — tabelas, colunas, índices e SQL de criação.
 
 ## Integração padrão no front-end
@@ -444,7 +444,17 @@ function structural(action,a){
  case 'createIndex':if(!Array.isArray(a.columns)||!a.columns.length)throw Error('Colunas obrigatórias');exec('CREATE '+(a.unique?'UNIQUE ':'')+'INDEX '+ident(a.name)+' ON '+q+' ('+a.columns.map(ident).join(',')+')');break;
  case 'dropIndex':if(!api.listIndexes(t).some(i=>i.name===a.name&&i.origin==='c'))throw Error('Índice não removível');exec('DROP INDEX '+ident(a.name));break;
  case 'alterColumn':return rebuildSimple(t,a.column,a.type);
- case 'addConstraint':case 'removeConstraint':throw Error('Reconstrução de tabela ainda não habilitada: preservação de dependências obrigatória');
+ case 'addConstraint':{
+ const v=a.constraint;
+ if(!v||v.type!=='unique'||Object.keys(v).some(k=>!['type','name','columns'].includes(k)))throw Error('Somente restrição unique por índice suportada');
+ ident(v.name);if(!v.name.startsWith('uq_'))throw Error('Nome de restrição deve começar com uq_');
+ if(!Array.isArray(v.columns)||!v.columns.length||new Set(v.columns).size!==v.columns.length)throw Error('Colunas inválidas');
+ return structural('createIndex',{table:t,name:v.name,columns:v.columns,unique:true});
+ }
+ case 'removeConstraint':{
+ if(typeof a.name!=='string'||!a.name.startsWith('uq_')||!exec('PRAGMA index_list('+q+')').some(i=>i.name===a.name&&i.unique&&i.origin==='c'))throw Error('Restrição unique removível inexistente');
+ return structural('dropIndex',{table:t,name:a.name});
+ }
  default:throw Error('Ação inválida');
  }
 }
@@ -477,8 +487,8 @@ const migrationApi={
  createIndex(table,name,columns,options={}){return tx(()=>structural('createIndex',{table,name,columns,unique:options.unique}));},
  dropIndex(table,name){return tx(()=>structural('dropIndex',{table,name}));},
  listIndexes(table){return exec('PRAGMA index_list('+ident(table)+')');},
- addConstraint(table,constraint){return structural('addConstraint',{table,constraint});},
- removeConstraint(table,name){return structural('removeConstraint',{table,name});},
+ addConstraint(table,constraint){return tx(()=>structural('addConstraint',{table,constraint}));},
+ removeConstraint(table,name){return tx(()=>structural('removeConstraint',{table,name}));},
  getSchema(){return api.listTables().sort().map(table=>({table,columns:api.describeTable(table),indexes:migrationApi.listIndexes(table),sql:exec('SELECT sql FROM sqlite_master WHERE type=? AND name=?',['table',table])[0]?.sql}));}
 };
 Object.assign(api,migrationApi);
@@ -507,6 +517,8 @@ Object.assign(api,migrationApi);
     else if(o.type==='renameTable'){exec('ALTER TABLE '+ident(t)+' RENAME TO '+ident(a));}
     else if(o.type==='addColumn'){if(Object.keys(b).some(k=>!['type','notNull'].includes(k)))throw Error('Opção de coluna não suportada');exec('ALTER TABLE '+ident(t)+' ADD COLUMN '+ident(a)+' '+type(b.type)+(b.notNull?' NOT NULL':''));}
     else if(o.type==='renameColumn'){exec('ALTER TABLE '+ident(t)+' RENAME COLUMN '+ident(a)+' TO '+ident(b));}
+    else if(o.type==='addConstraint'){structural('addConstraint',{table:t,constraint:a});}
+    else if(o.type==='removeConstraint'){structural('removeConstraint',{table:t,name:a});}
     else if(o.type==='alterColumn'){if(!b||Object.keys(b).some(k=>!['type','notNull'].includes(k)))throw Error('Opção de coluna não suportada');rebuildSimple(t,a,b.type+(b.notNull?' NOT NULL':''));}
     else if(o.type==='removeColumn'){exec('ALTER TABLE '+ident(t)+' DROP COLUMN '+ident(a));}
     else if(o.type==='createIndex'){if(!Array.isArray(b.columns)||!b.columns.length)throw Error('Colunas obrigatórias');exec('CREATE '+(b.unique?'UNIQUE ':'')+'INDEX '+ident(a)+' ON '+ident(t)+' ('+b.columns.map(ident).join(',')+')');}
@@ -521,7 +533,7 @@ Object.assign(api,migrationApi);
  if(isNode){
   const core=require('../dotas.js');if(!core.migration)require('./migration.js');
   let held=false;
-  core.migration.registerAdapter('sqlite',{capabilities:{transactionalDDL:true,operations:['createTable','dropTable','renameTable','addColumn','renameColumn','removeColumn','createIndex','dropIndex','alterColumn'],distributedLock:true,atomicPlan:true},getSchema:async()=>coreSchema(),getMigrationHistory:async()=>coreHistory(),withLock:async fn=>{if(held)throw Error('SQLite ocupado');held=true;try{migrationJournal();exec('BEGIN IMMEDIATE');migrationLocked=true;try{const result=await fn();exec('COMMIT');return result}catch(e){exec('ROLLBACK');throw e}finally{migrationLocked=false}}finally{held=false}},applyMigration:async(m,d,ctx)=>coreApply(m,d,ctx),checkIntegrity:async()=>api.checkIntegrity()});
+  core.migration.registerAdapter('sqlite',{capabilities:{transactionalDDL:true,operations:['createTable','dropTable','renameTable','addColumn','renameColumn','removeColumn','createIndex','dropIndex','alterColumn','addConstraint','removeConstraint'],distributedLock:true,atomicPlan:true},getSchema:async()=>coreSchema(),getMigrationHistory:async()=>coreHistory(),withLock:async fn=>{if(held)throw Error('SQLite ocupado');held=true;try{migrationJournal();exec('BEGIN IMMEDIATE');migrationLocked=true;try{const result=await fn();exec('COMMIT');return result}catch(e){exec('ROLLBACK');throw e}finally{migrationLocked=false}}finally{held=false}},applyMigration:async(m,d,ctx)=>coreApply(m,d,ctx),checkIntegrity:async()=>api.checkIntegrity()});
  }
 
 
@@ -542,7 +554,7 @@ function open(){if(worker)return;worker=new Worker(new URL(scriptUrl));worker.on
 const api=Object.freeze(Object.fromEntries(methods.map(method=>[method,(...args)=>new Promise((resolve,reject)=>{try{open();const id=++seq;pending.set(id,{resolve,reject});worker.postMessage({id,method,args});}catch(e){reject(e);}})])));
 // 07 — Registro e exportação
  dotas.extend('sqlite',api);
- if(dotas.migration){let held=false;const rpc=(method,...args)=>new Promise((resolve,reject)=>{try{open();const id=++seq;pending.set(id,{resolve,reject});worker.postMessage({id,method,args});}catch(e){reject(e)}});dotas.migration.registerAdapter('sqlite',{capabilities:{transactionalDDL:true,distributedLock:false,operations:['createTable','dropTable','renameTable','addColumn','renameColumn','removeColumn','createIndex','dropIndex','alterColumn']},getSchema:()=>rpc('_coreSchema'),getMigrationHistory:()=>rpc('_coreHistory'),withLock:async fn=>{if(held)throw Error('SQLite ocupado');if(!navigator.locks)throw Error('Web Locks indisponível');held=true;try{return await navigator.locks.request('dotas-sqlite-migration',fn)}finally{held=false}},applyMigration:(m,d,ctx)=>rpc('_coreApply',m,d,{checksum:ctx.checksum,planId:ctx.planId}),checkIntegrity:()=>api.checkIntegrity()});}
+ if(dotas.migration){let held=false;const rpc=(method,...args)=>new Promise((resolve,reject)=>{try{open();const id=++seq;pending.set(id,{resolve,reject});worker.postMessage({id,method,args});}catch(e){reject(e)}});dotas.migration.registerAdapter('sqlite',{capabilities:{transactionalDDL:true,distributedLock:false,operations:['createTable','dropTable','renameTable','addColumn','renameColumn','removeColumn','createIndex','dropIndex','alterColumn','addConstraint','removeConstraint']},getSchema:()=>rpc('_coreSchema'),getMigrationHistory:()=>rpc('_coreHistory'),withLock:async fn=>{if(held)throw Error('SQLite ocupado');if(!navigator.locks)throw Error('Web Locks indisponível');held=true;try{return await navigator.locks.request('dotas-sqlite-migration',fn)}finally{held=false}},applyMigration:(m,d,ctx)=>rpc('_coreApply',m,d,{checksum:ctx.checksum,planId:ctx.planId}),checkIntegrity:()=>api.checkIntegrity()});}
 })(window.dotas);
 
 }
