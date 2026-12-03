@@ -70,3 +70,8 @@ Node 22, Node 24 e Chromium aprovados no commit 912106d. A fachada bloqueia cham
 ## Encerramento estrutural — SQLite 1.5.4
 
 Versões de referência: Core 1.2.0, AJAX 1.0.0, Migration 1.0.5, SQLite 1.5.4. SQLite mantém 78 funções públicas e sete divisões ordenadas; núcleo compartilhado, Worker, navegador e fachada Node encapsulados. Carregamento explícito: Core, Migration (quando necessário, antes de SQLite), SQLite; AJAX antes do transporte HTTP. CI Node 22, Node 24 e Chromium aprovada no commit b3ebe4dfdf4afafc96ffbc962600fb0e105dd6e5. Encerrar refatoração estética: funções compactadas não impedem aceite desta etapa. Próxima etapa: auditoria final de contratos, documentação e evidências; não ampliar escopo. Limitações de OPFS entre abas, histórico legado e DDL complexo permanecem documentadas, sem promessa de suporte integral ou produção.
+
+
+## Aceite final do escopo atual
+
+CI de referência 47200887419 aprovada nos três ambientes. Versões Core 1.2.0, AJAX 1.0.0, Migration 1.0.5 e SQLite 1.5.4. Encerrar o ciclo de desenvolvimento atual; não reabrir etapas por estética ou funcionalidades fora do escopo. README consolidado prevalece sobre descrições históricas de estado. Limitações documentadas não equivalem a suporte implementado. Não declarar prontidão de produção nem cobertura integral. Novas funcionalidades requerem novo planejamento.
