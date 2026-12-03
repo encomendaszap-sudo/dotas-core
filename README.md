@@ -111,3 +111,7 @@ Extensão independente em `extensions/migration.js`, com 108 funções públicas
 O manifesto declara a estrutura, o contrato define a interface e o adaptador executa as operações nativas. `migrate()`, `runMigration()` e `rollback()` produzem planos; `approvePlan(id, {allowDestructive:true})` autoriza o plano localmente e `executePlan(id)` executa sob bloqueio do adaptador. A aprovação local não substitui autorização do servidor.
 
 Testes de contrato com adaptador simulado aprovados em Node.js 22 e 24 (Actions #31, Migration 1.0.4). Chromium aprovado no Actions #21 (Migration 1.0.2); regressão 1.0.4 pendente de confirmação. Nenhum adaptador de banco real foi certificado. Core 1.2.0 em validação.
+
+
+## SQLite — 1.4.2 / Migration — 1.0.5
+SQLite mantém 78 funções legadas, OPFS no navegador e node:sqlite no Node 22/24. Adaptador Migration suporta oito operações estruturais; carregue Migration antes de SQLite no navegador. Node usa transação de plano inteiro e bloqueio SQLite; navegador usa Web Locks para coordenar planos, sem garantia de isolamento de CRUD entre abas. Backup exportável; restauração e conversão de histórico legado ainda não habilitadas. A versão anterior 1.4.1 passou nos três ambientes no commit 9d177c4; novas versões aguardam regressão. Não usar em produção sem validação adicional.
