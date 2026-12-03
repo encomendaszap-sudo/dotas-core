@@ -34,3 +34,4 @@ jobs:
       - run: node testes/browser.cjs
       - run: node testes/ajax-browser.cjs
       - run: node testes/migration-browser.cjs
+      - run: node testes/sqlite-browser.cjs
