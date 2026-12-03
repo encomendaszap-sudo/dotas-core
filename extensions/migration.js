@@ -1,6 +1,6 @@
 /**
  * 01 — Documentação e agente
- * SERVIÇO: dotas.migration | VERSÃO: 1.0.3
+ * SERVIÇO: dotas.migration | VERSÃO: 1.0.4
  * Gerenciador universal; sem SQL próprio. Adaptadores confiáveis são responsáveis
  * por persistência, bloqueio distribuído, atomicidade e recuperação.
  * AGENTE: nunca simule execução; preserve dados; não execute DDL na carga.
@@ -16,7 +16,10 @@
  * Métodos opcionais delegados recebem os argumentos originais; ausência rejeita.
  * Planos vinculados ao checksum e à estrutura observada; aprovação local não
  * substitui autorização no servidor. Operações destrutivas exigem aprovação explícita.
- * HISTÓRICO: 1.0.3 — proteção durante fechamento e invalidação após recuperação; estado mais recente do histórico.
+ * Índices: {nome:{columns:[nomeColuna]}}; relações: {nome:{columns:[nomeColuna],references:{table,columns}}}.
+ * Restrições: mapa de definições; semântica específica validada pelo adaptador.
+ * HISTÓRICO: 1.0.4 — validação de referências estruturais.
+ * 1.0.3 — proteção durante fechamento e invalidação após recuperação; estado mais recente do histórico.
  * 1.0.2 — invalidação de planos após mudanças de configuração e registros.
  * 1.0.1 — validação JSON, colunas, risco conservador e checksums.
  * Limites: sem adaptadores reais nesta versão inicial; testes de contrato não
@@ -49,7 +52,26 @@ const changed=()=>{revision++;plans.clear()};
 const adapter=()=>adapters.get(config.adapter)||fail("ADAPTER","Adaptador não selecionado");
 const call=async(name,...args)=>{const a=adapter();if(typeof a[name]!=="function")fail("UNSUPPORTED",name);return a[name](...args)};
 const record=(type,data)=>{auditLog.push({type,time:new Date().toISOString(),...data})};
-const validManifest=m=>{jsonValue(m);if(!object(m)||typeof m.version!=="string"||!m.version||!object(m.tables))fail("MANIFEST","Manifesto inválido");for(const [name,t] of Object.entries(m.tables)){if(!identifier(name)||!object(t)||!object(t.columns)||!Object.keys(t.columns).length)fail("MANIFEST","Tabela inválida: "+name);for(const [column,def] of Object.entries(t.columns)){if(!identifier(column)||!object(def)||typeof def.type!=="string"||!def.type.trim())fail("MANIFEST","Coluna inválida: "+column)}}return true};
+// Índices e relações opcionais usam mapas de nomes para definições.
+function validateReferences(tables){
+ for(const [name,t] of Object.entries(tables)){
+  for(const group of ["indexes","relations","constraints"]){
+   if(t[group]===undefined)continue;
+   if(!object(t[group]))fail("MANIFEST","Mapa inválido: "+name+"."+group);
+   for(const [key,def] of Object.entries(t[group])){
+    if(!identifier(key)||!object(def))fail("MANIFEST","Definição inválida: "+key);
+    if(group==="indexes"||group==="relations"||def.columns!==undefined){
+     if(!Array.isArray(def.columns)||!def.columns.length||new Set(def.columns).size!==def.columns.length||!def.columns.every(c=>typeof c==="string"&&Object.hasOwn(t.columns,c)))fail("MANIFEST","Colunas inválidas: "+key);
+    }
+    if(group==="relations"){
+     const ref=def.references;
+     if(!object(ref)||typeof ref.table!=="string"||!Object.hasOwn(tables,ref.table)||!Array.isArray(ref.columns)||ref.columns.length!==def.columns.length||!ref.columns.every(c=>typeof c==="string"&&Object.hasOwn(tables[ref.table].columns,c)))fail("MANIFEST","Referência inválida: "+key);
+    }
+   }
+  }
+ }
+}
+const validManifest=m=>{jsonValue(m);if(!object(m)||typeof m.version!=="string"||!m.version||!object(m.tables))fail("MANIFEST","Manifesto inválido");for(const [name,t] of Object.entries(m.tables)){if(!identifier(name)||!object(t)||!object(t.columns)||!Object.keys(t.columns).length)fail("MANIFEST","Tabela inválida: "+name);for(const [column,def] of Object.entries(t.columns)){if(!identifier(column)||!object(def)||typeof def.type!=="string"||!def.type.trim())fail("MANIFEST","Coluna inválida: "+column)}}validateReferences(m.tables);return true};
 const validOperation=o=>{jsonValue(o);if(!object(o)||!structural.includes(o.type)||!Array.isArray(o.args))fail("OPERATION","Operação inválida");return true};
 const validMigration=m=>{jsonValue(m);if(!object(m)||typeof m.id!=="string"||!m.id||typeof m.version!=="string"||!m.version||!Array.isArray(m.up)||!m.up.length||!Array.isArray(m.dependsOn??[])||!(m.dependsOn??[]).every(x=>typeof x==="string"))fail("MIGRATION","Migração inválida");m.up.forEach(validOperation);if(m.down!==undefined){if(!Array.isArray(m.down))fail("MIGRATION","down inválido");m.down.forEach(validOperation)}return true};
 const ordered=()=>{const result=[],seen=new Set(),visiting=new Set();function visit(id){if(seen.has(id))return;if(visiting.has(id))fail("CYCLE",id);const m=migrations.get(id)||fail("DEPENDENCY",id);visiting.add(id);for(const d of m.dependsOn??[])visit(d);visiting.delete(id);seen.add(id);result.push(m)}for(const id of migrations.keys())visit(id);return result};
