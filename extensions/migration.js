@@ -1,6 +1,6 @@
 /**
  * 01 — Documentação e agente
- * SERVIÇO: dotas.migration | VERSÃO: 1.0.2
+ * SERVIÇO: dotas.migration | VERSÃO: 1.0.3
  * Gerenciador universal; sem SQL próprio. Adaptadores confiáveis são responsáveis
  * por persistência, bloqueio distribuído, atomicidade e recuperação.
  * AGENTE: nunca simule execução; preserve dados; não execute DDL na carga.
@@ -16,7 +16,8 @@
  * Métodos opcionais delegados recebem os argumentos originais; ausência rejeita.
  * Planos vinculados ao checksum e à estrutura observada; aprovação local não
  * substitui autorização no servidor. Operações destrutivas exigem aprovação explícita.
- * HISTÓRICO: 1.0.2 — invalidação de planos após mudanças de configuração e registros.
+ * HISTÓRICO: 1.0.3 — proteção durante fechamento e invalidação após recuperação; estado mais recente do histórico.
+ * 1.0.2 — invalidação de planos após mudanças de configuração e registros.
  * 1.0.1 — validação JSON, colunas, risco conservador e checksums.
  * Limites: sem adaptadores reais nesta versão inicial; testes de contrato não
  * comprovam atomicidade, persistência ou compatibilidade de bancos.
@@ -72,7 +73,7 @@ async function execute(id){
  try{return await call("withLock",async()=>{
  await pending();const list=p.ids.map(x=>migrations.get(x)||fail("MIGRATION",x));
  if(p.schema!==await checksum(await call("getSchema"))||p.history!==await checksum(await history())||p.definitions!==await checksum(list))fail("STALE","Plano desatualizado");
- for(const m of list){if(controller.signal.aborted)fail("ABORT","Cancelado entre migrações");const h=await history();if(h.some(x=>["partial","running","unknown"].includes(x.status)))fail("RECOVERY","Recuperação necessária");
+ for(const m of list){if(controller.signal.aborted)fail("ABORT","Cancelado entre migrações");const h=await history();const latestById=new Map(h.map(x=>[x.id,x]));if(Array.from(latestById.values()).some(x=>["partial","running","unknown"].includes(x.status)))fail("RECOVERY","Recuperação necessária");
  const hash=await checksum(m);await call("applyMigration",clone(m),p.direction,{checksum:hash,signal:controller.signal,planId:p.id});
  const latest=(await history()).filter(x=>x.id===m.id).at(-1);if(latest?.status!==(p.direction==="up"?"applied":"rolledBack")||latest.checksum!==hash)fail("VERIFY","Histórico não confirmado: "+m.id);
  progress.completed++;record("migration",{id:m.id,direction:p.direction});}
@@ -85,7 +86,7 @@ async function execute(id){
 const api={
  init(o={}){idle();return api.configure(o)},
  configure(o={}){idle();if(!object(o)||Object.keys(o).some(k=>k!=="adapter"))fail("CONFIG","Configuração inválida");if(o.adapter!=null&&!adapters.has(o.adapter))fail("ADAPTER","Desconhecido");config={...config,...o};changed();return api.getConfig()},
- getConfig:()=>clone(config),async close(){idle();if(config.adapter&&typeof adapter().close==="function")await call("close");config={adapter:null};changed()},
+ getConfig:()=>clone(config),async close(){idle();busy=true;try{if(config.adapter&&typeof adapter().close==="function")await call("close");config={adapter:null};changed()}finally{busy=false}},
  getContract:()=>clone(contract),getContractVersion:()=>contract.version,validateContract:m=>validManifest(m),
  checkCompatibility:async m=>{validManifest(m);return call("checkCompatibility",clone(m))},
  createManifest:m=>{validManifest(m);return clone(m)},registerManifest(m){idle();manifest=api.createManifest(m);changed();return clone(manifest)},getManifest:()=>clone(manifest),updateManifest:m=>api.registerManifest(m),validateManifest:validManifest,normalizeManifest:m=>{validManifest(m);return canonical(clone(m))},getManifestVersion:()=>manifest?.version??null,getManifestChecksum:()=>checksum(manifest),
@@ -111,7 +112,7 @@ for(const [method,key] of [["listColumns","columns"],["listIndexes","indexes"],[
 for(const [method,key] of [["listViews","views"],["listTriggers","triggers"]])api[method]=async()=>clone((await api.getSchema())[key]??{});
 for(const type of structural)api[type]=(...args)=>{const o={type,args:clone(args)};validOperation(o);return o};
 for(const name of ["listCheckpoints","verifyBackup","isLocked","getLockInfo"])api[name]=(...args)=>call(name,...args);
-for(const name of ["createCheckpoint","backup","restoreCheckpoint","restore","recover","lock","unlock"])api[name]=async(...args)=>{idle();busy=true;try{return await call(name,...args)}finally{busy=false}};
+for(const name of ["createCheckpoint","backup","restoreCheckpoint","restore","recover","lock","unlock"])api[name]=async(...args)=>{idle();busy=true;try{return await call(name,...args)}finally{changed();busy=false}};
 // 07 — Registro e exportação
 dotas.extend("migration",Object.freeze(api));
 if(typeof module!=="undefined"&&module.exports)module.exports=api;
