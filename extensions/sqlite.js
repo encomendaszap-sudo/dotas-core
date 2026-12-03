@@ -1,7 +1,7 @@
 /*
 01 — Documentação e agente
-SERVIÇO: dotas.sqlite | VERSÃO: 1.3.0
-Portabilidade Base: navegador/OPFS e Node >=22 com node:sqlite. Integração Migration pendente.
+SERVIÇO: dotas.sqlite | VERSÃO: 1.3.1
+Portabilidade Base: navegador/OPFS e Node >=22 com node:sqlite. Adaptador Migration inicial no Node; bloqueio local apenas, sem suporte multiprocesso. Navegador pendente.
 As funções estruturais legadas continuam disponíveis; não misturar os dois históricos.
 Dependências: Dotas Core, Dotas AJAX para rede, SQLite WASM remoto fixado.
 
@@ -445,6 +445,37 @@ const migrationApi={
  getSchema(){return api.listTables().sort().map(table=>({table,columns:api.describeTable(table),indexes:migrationApi.listIndexes(table),sql:exec('SELECT sql FROM sqlite_master WHERE type=? AND name=?',['table',table])[0]?.sql}));}
 };
 Object.assign(api,migrationApi);
+ // Adaptador nativo: transação SQLite inclui DDL e histórico durável.
+ const migrationJournal=()=>exec('CREATE TABLE IF NOT EXISTS _dotas_core_history(seq INTEGER PRIMARY KEY,id TEXT NOT NULL,version TEXT NOT NULL,checksum TEXT NOT NULL,status TEXT NOT NULL)');
+ const coreHistory=()=>{migrationJournal();return exec('SELECT id,version,checksum,status FROM _dotas_core_history ORDER BY seq')};
+ const coreSchema=()=>({tables:Object.fromEntries(api.listTables().map(t=>[t,{columns:Object.fromEntries(api.describeTable(t).map(c=>[c.name,{type:c.type,notNull:!!c.notnull,primaryKey:!!c.pk}]))}]))});
+ function coreApply(m,d,context){
+  migrationJournal();
+  return tx(()=>{
+   for(const o of m[d]){
+    const [t,a,b]=o.args;
+    if(o.type==='createTable'){
+     if(api.describeTable(t).length)throw Error('Tabela existente');
+     const defs=Object.entries(a.columns).map(([n,v])=>ident(n)+' '+type(v.type)+(v.primaryKey?' PRIMARY KEY':'')+(v.notNull?' NOT NULL':''));
+     if(!defs.length)throw Error('Colunas obrigatórias');
+     exec('CREATE TABLE '+ident(t)+' ('+defs.join(',')+')');
+    }else if(o.type==='dropTable'){exec('DROP TABLE '+ident(t));}
+    else if(o.type==='renameTable'){exec('ALTER TABLE '+ident(t)+' RENAME TO '+ident(a));}
+    else if(o.type==='addColumn'){exec('ALTER TABLE '+ident(t)+' ADD COLUMN '+ident(a)+' '+type(b.type));}
+    else if(o.type==='renameColumn'){exec('ALTER TABLE '+ident(t)+' RENAME COLUMN '+ident(a)+' TO '+ident(b));}
+    else if(o.type==='removeColumn'){exec('ALTER TABLE '+ident(t)+' DROP COLUMN '+ident(a));}
+    else throw Object.assign(Error('Operação não suportada: '+o.type),{code:'UNSUPPORTED'});
+   }
+   if(exec('PRAGMA foreign_key_check').length)throw Error('Integridade referencial inválida');
+   exec('INSERT INTO _dotas_core_history(id,version,checksum,status) VALUES (?,?,?,?)',[m.id,m.version,context.checksum,d==='up'?'applied':'rolledBack']);
+  });
+ }
+ if(isNode){
+  const core=require('../dotas.js');if(!core.migration)require('./migration.js');
+  let held=false;
+  core.migration.registerAdapter('sqlite',{capabilities:{transactionalDDL:true,operations:['createTable','dropTable','renameTable','addColumn','renameColumn','removeColumn'],distributedLock:false},getSchema:async()=>coreSchema(),getMigrationHistory:async()=>coreHistory(),withLock:async fn=>{if(held)throw Error('SQLite ocupado');held=true;try{return await fn()}finally{held=false}},applyMigration:async(m,d,ctx)=>coreApply(m,d,ctx),checkIntegrity:async()=>api.checkIntegrity()});
+ }
+
 
 $.sqlite=Object.freeze(api);
 })(service);
