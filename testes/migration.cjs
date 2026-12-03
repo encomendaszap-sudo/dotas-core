@@ -53,6 +53,15 @@ async function main(){
  a.recover=async()=>true;
  await migration.recover();
  await assert.rejects(migration.executePlan(p.id),{code:"PLAN"});
- console.log("PASS: Migration contract, approval, stale plans, rollback");
+ a.capabilities.atomicPlan=true;
+ a.withLock=async fn=>{const old=structuredClone(schema),h=structuredClone(journal);try{await fn();throw Error("commit failure")}catch(e){schema.tables=old.tables;journal.splice(0,journal.length,...h);throw e}};
+ p=await migration.migrate();migration.approvePlan(p.id,{allowDestructive:true});
+ await assert.rejects(migration.executePlan(p.id),/commit failure/);
+ assert.deepEqual(schema.tables,{});
+ await assert.rejects(migration.executePlan(p.id),{code:"PLAN"});
+ a.withLock=async()=>true;
+ p=await migration.migrate();migration.approvePlan(p.id,{allowDestructive:true});
+ await assert.rejects(migration.executePlan(p.id),{code:"LOCK"});
+ console.log("PASS: Migration contract, approval, stale plans, rollback, commit failure");
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
