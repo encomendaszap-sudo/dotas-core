@@ -1,11 +1,11 @@
 /*
 01 — Documentação e agente
-SERVIÇO: dotas.sqlite | VERSÃO: 1.5.4
+SERVIÇO: dotas.sqlite | VERSÃO: 1.6.0
 Portabilidade Base: navegador/OPFS e Node >=22 com node:sqlite. Adaptador Migration Node e navegador; Node usa BEGIN IMMEDIATE no plano inteiro, navegador bloqueio local. Não converte histórico legado automaticamente. Backup Node via VACUUM INTO. Restauração Node para arquivo novo, sem substituir banco ativo; OPFS recupera em destino separado.
 As funções estruturais legadas continuam disponíveis; não misturar os dois históricos.
 Dependências: Dotas Core, Dotas AJAX para rede, SQLite WASM remoto fixado.
 
-Dotas SQLite — versão 1.5.4
+Dotas SQLite — versão 1.6.0
 
 # AGENTS.md — Serviço SQLite / Dotas
 
@@ -24,14 +24,14 @@ Leia ../AGENTS.md e este arquivo integralmente antes de alterar o módulo. Este 
 - Preservar as 78 assinaturas públicas catalogadas neste arquivo. Alterações incompatíveis exigem autorização. Não confundir função exposta com funcionalidade validada.
 
 ## Manutenção e versão própria
-Versão atual do módulo: 1.5.4, registrada no cabeçalho deste arquivo. A cada alteração funcional ou correção do módulo, incrementar sua versão própria (patch para correção, minor para adição compatível; major somente mediante autorização de quebra). Atualizar o cabeçalho, documentação interna, referências de cache e versão/cache global conforme regras do projeto. A versão do módulo é independente da versão geral. Alterações exclusivamente documentais não incrementam versão funcional.
+Versão atual do módulo: 1.6.0, registrada no cabeçalho deste arquivo. A cada alteração funcional ou correção do módulo, incrementar sua versão própria (patch para correção, minor para adição compatível; major somente mediante autorização de quebra). Atualizar o cabeçalho, documentação interna, referências de cache e versão/cache global conforme regras do projeto. A versão do módulo é independente da versão geral. Alterações exclusivamente documentais não incrementam versão funcional.
 A cada alteração, atualizar imediatamente a documentação local: assinaturas, parâmetros, retornos, efeitos, erros, invariantes, limitações, exemplos e evidências de testes afetados. Registrar mudanças na seção de histórico local. Esta manutenção documental do módulo é expressamente autorizada pelo responsável, mesmo durante desenvolvimento; não implica liberar outros documentos congelados.
 Antes de concluir, conferir código e documentação, executar testes disponíveis e registrar os não executados. Não afirmar validação sem evidência. Não alterar infraestrutura, fase, outros módulos ou autenticação fora do escopo autorizado.
 
 
 # Serviço SQLite — extensão Dotas
 
-Versão própria do módulo: **1.5.4** (independente da versão geral). Ambiente: desenvolvimento. Estado: primeira bateria funcional Chromium aprovada; cobertura parcial. Não utilizar dados privados reais.
+Versão própria do módulo: **1.6.0** (independente da versão geral). Ambiente: desenvolvimento. Estado: primeira bateria funcional Chromium aprovada; cobertura parcial. Não utilizar dados privados reais.
 
 ## Manutenção obrigatória
 
@@ -130,6 +130,7 @@ Contrato HTTP preliminar, ainda sem servidor implementado:
 - POST operations/batch: conjunto de operações.
 - GET updates: table e cursor; resposta com operations e cursor.
 - GET health: disponibilidade.
+- POST query: {table,filters,options}; resposta {rows: [...]}. Consulta autorizada pelo servidor, sem alterar cursor ou fila.
 
 O servidor futuro deverá validar permissões, contratos e dependências, executar transações e deduplicar IDs de operação. O modelo de autoridade entre servidores ainda não está definido.
 
@@ -167,7 +168,7 @@ Todas as chamadas públicas retornam Promise; use await e trate rejeições. Ini
 - listTables() — nomes de tabelas de negócio.
 - describeTable(table) — metadados de colunas SQLite.
 - create(table,data) — insere e retorna ID permanente.
-- read(table,filters={},options={}) — array de registros; igualdade/null, orderBy, order ASC/DESC, limit.
+- read(table,filters={},options={}) — array de registros; igualdade/null, orderBy, order ASC/DESC, limit. Resultado local vazio consulta o primeiro servidor vinculado ativo; localOnly:true desativa fallback. NETWORK/TIMEOUT retornam OFFLINE; outros erros preservados. Resultado remoto não altera cache nem cursor.
 - update(table,id,changes) — altera campos informados; não cria registro ausente.
 - delete(table,id) — exclusão física por ID.
 - count(table,filters) — quantidade de registros.
@@ -287,6 +288,8 @@ Commit testado: a8220eaf3e73b508ad31ee80ac48dc2d6ce59e75. Ubuntu 24.04, Node 22,
 const SQLITE_MIGRATION_OPERATIONS=Object.freeze(['createTable','dropTable','renameTable','addColumn','renameColumn','removeColumn','createIndex','dropIndex','alterColumn','addConstraint','removeConstraint']);
 // 03 — Funções privadas universais: validação, persistência, fila e migração.
 // Núcleo compartilhado: executado em Node ou no Worker, nunca na thread da interface.
+const errorPayload=e=>({message:String(e?.message||e),code:e?.code,status:e?.status});
+const restoreError=e=>Object.assign(Error(typeof e==='string'?e:e.message),typeof e==='object'?{code:e.code,status:e.status}:{});
 const isNode=typeof module!=='undefined'&&!!module.exports;
 function createSQLiteRuntime(){
 const service={};let internalMigration;
@@ -318,7 +321,18 @@ dropTable(table){return tx(()=>{tableGuard(table);exec('DROP TABLE '+ident(table
 listTables(){return exec("SELECT name FROM sqlite_master WHERE type='table' AND substr(name,1,7) <> '_dotas_' AND substr(name,1,7) <> 'sqlite_'").map(r=>r.name);},
 describeTable(table){return exec('PRAGMA table_info('+ident(table)+')');},
 create(table,data){return tx(()=>mutate('create',table,null,data));},
-read:rows,update(table,id,changes){return tx(()=>mutate('update',table,id,changes));},
+async read(table,filters={},options={}){
+ const local=rows(table,filters,options);
+ if(local.length||options.limit===0||options.localOnly===true)return local;
+ const linked=targets(table);
+ const destination=api.listServers().find(s=>s.enabled&&linked.includes(s.id));
+ if(!destination)return local;
+ let result;
+ try{result=await api.request(destination.id,'POST','query',{table,filters,options:{...options,localOnly:undefined}});}
+ catch(e){if(e.code==='NETWORK'||e.code==='TIMEOUT')throw Object.assign(Error('Servidor indisponível; podem existir dados não disponíveis localmente'),{code:'OFFLINE',cause:e});throw e;}
+ if(!result||!Array.isArray(result.rows)||result.rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))throw Object.assign(Error('Resposta de consulta inválida'),{code:'INVALID_RESPONSE'});
+ return result.rows;
+ },update(table,id,changes){return tx(()=>mutate('update',table,id,changes));},
 delete(table,id){return tx(()=>mutate('delete',table,id,null));},
 count(table,filters){return rows(table,filters).length;},exists(table,filters){return rows(table,filters,{limit:1}).length>0;},
 transaction(operations){return tx(()=>operations.map(o=>mutate(o.operation,o.table,o.id,o.data)));},
@@ -564,10 +578,10 @@ return {service,internalMigration};
 function installWorker({service,internalMigration}){
 const pending=new Map();let seq=0;
 self.dotasRequest=options=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});self.postMessage({network:id,options});});
-self.onmessage=async ({data:m})=>{if(m.networkResult){const p=pending.get(m.networkResult);pending.delete(m.networkResult);if(p)m.error?p.reject(Error(m.error)):p.resolve(m.value);return;}try{const internal=internalMigration;const fn=Object.hasOwn(internal,m.method)?internal[m.method]:Object.hasOwn(service.sqlite,m.method)?service.sqlite[m.method]:null;if(typeof fn!=='function')throw Error('Método inválido');let value=await fn(...m.args);if(m.method==='init')value=true;self.postMessage({id:m.id,value});}catch(e){self.postMessage({id:m.id,error:e.message});}};
+self.onmessage=async ({data:m})=>{if(m.networkResult){const p=pending.get(m.networkResult);pending.delete(m.networkResult);if(p)m.error?p.reject(restoreError(m.error)):p.resolve(m.value);return;}try{const internal=internalMigration;const fn=Object.hasOwn(internal,m.method)?internal[m.method]:Object.hasOwn(service.sqlite,m.method)?service.sqlite[m.method]:null;if(typeof fn!=='function')throw Error('Método inválido');let value=await fn(...m.args);if(m.method==='init')value=true;self.postMessage({id:m.id,value});}catch(e){self.postMessage({id:m.id,error:errorPayload(e)});}};
 }
 function createBrowserFacade(dotas){'use strict';const scriptUrl=document.currentScript?.src;if(!dotas||!scriptUrl)throw Error('Carregue Dotas Core e SQLite por script externo');let worker,seq=0,held=false;const pending=new Map(),requests=new Map();const methods='init createTable updateTable dropTable listTables describeTable create read update delete count exists transaction addServer updateServer removeServer listServers enableServer disableServer checkServer setServerPriority setTableServers enqueue getQueue processQueue retryOperation confirmOperation removeOperation getQueueStatus sync syncServer syncTable push pull applyRemote startSync stopSync getSyncStatus request sendOperation sendBatch receiveUpdates checkConnection abortRequest backup restore checkIntegrity optimize getStorageInfo createMigration registerMigration runMigration migrate rollbackMigration rollback listMigrations getMigration getMigrationStatus getMigrationHistory getPendingMigrations validateMigration validateMigrations getSchemaVersion compareSchema previewMigration exportMigrations importMigrations renameTable addColumn removeColumn renameColumn alterColumn createIndex dropIndex listIndexes addConstraint removeConstraint getSchema'.split(' ');
-function open(){if(worker)return;worker=new Worker(new URL(scriptUrl));worker.onmessage=({data:m})=>{if(m.abort){requests.get(m.abort)?.abort();return;}if(m.network){const o=m.options;const target=worker;const controller=new AbortController();requests.set(o.requestId,controller);Promise.resolve().then(()=>{if(!dotas.ajax)throw Error('Dotas AJAX não carregado');return dotas.ajax(o.url,{method:o.method,...(['GET','HEAD'].includes(o.method.toUpperCase())?{params:o.data}:{data:o.data}),responseType:'json',timeout:o.timeout,retries:0,signal:controller.signal});}).then(result=>{if(worker===target)target.postMessage({networkResult:m.network,value:result.data})},error=>{if(worker===target)target.postMessage({networkResult:m.network,error:String(error.message||error)})}).finally(()=>requests.delete(o.requestId));return;}const p=pending.get(m.id);if(p){pending.delete(m.id);m.error?p.reject(Error(m.error)):p.resolve(m.value);}};worker.onerror=e=>{for(const p of pending.values())p.reject(Error(e.message||'Falha no worker SQLite'));pending.clear();for(const controller of requests.values())controller.abort();requests.clear();worker.terminate();worker=null;};}
+function open(){if(worker)return;worker=new Worker(new URL(scriptUrl));worker.onmessage=({data:m})=>{if(m.abort){requests.get(m.abort)?.abort();return;}if(m.network){const o=m.options;const target=worker;const controller=new AbortController();requests.set(o.requestId,controller);Promise.resolve().then(()=>{if(!dotas.ajax)throw Error('Dotas AJAX não carregado');return dotas.ajax(o.url,{method:o.method,...(['GET','HEAD'].includes(o.method.toUpperCase())?{params:o.data}:{data:o.data}),responseType:'json',timeout:o.timeout,retries:0,signal:controller.signal});}).then(result=>{if(worker===target)target.postMessage({networkResult:m.network,value:result.data})},error=>{if(worker===target)target.postMessage({networkResult:m.network,error:errorPayload(error)})}).finally(()=>requests.delete(o.requestId));return;}const p=pending.get(m.id);if(p){pending.delete(m.id);m.error?p.reject(restoreError(m.error)):p.resolve(m.value);}};worker.onerror=e=>{for(const p of pending.values())p.reject(Error(e.message||'Falha no worker SQLite'));pending.clear();for(const controller of requests.values())controller.abort();requests.clear();worker.terminate();worker=null;};}
 // Fachada do navegador: comunicação assíncrona com o Worker.
 // Construção da fachada assíncrona.
 const api=Object.freeze(Object.fromEntries(methods.map(method=>[method,(...args)=>held?Promise.reject(Error('Migração em andamento')):rpcCall(method,...args)])));
