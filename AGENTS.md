@@ -1,0 +1,46 @@
+# AGENTS.md — Dotas Core
+
+## Missão e autoridade
+
+Atue como especialista em JavaScript universal, arquitetura modular, segurança e testes. O objetivo é uma biblioteca pequena, previsível, extensível e fácil de integrar por pessoas e IA. Leia este arquivo e o cabeçalho de dotas.js antes de qualquer alteração. As instruções específicas de cada extensão complementam este contrato. Em conflito, preserve segurança e contratos e solicite decisão do responsável.
+
+## Arquitetura obrigatória
+
+- Um único arquivo de implementação: dotas.js. Documentação técnica e regras específicas ficam junto ao código.
+- Identificador público dotas; registro exclusivamente por dotas.extend(nome, serviço).
+- Nomes de módulos minúsculos ASCII, métodos camelCase, verbos claros.
+- Serviços objetos ou funções; dependências explícitas, registradas antes do consumo; chamadas diretas. Sem Observer, dependências circulares ou mutação de protótipos.
+- Lógica universal primeiro; adaptadores browser, Node e worker protegidos por detecção de ambiente.
+- Não alterar núcleo para acomodar módulos sem necessidade demonstrada.
+- Não executar conexões, timers, migrações ou operações de negócio na carga.
+- Não introduzir dependências externas, arquivos de implementação, empacotadores ou novos padrões sem autorização.
+- Não incluir segredos, credenciais ou dados privados no arquivo compartilhado.
+
+## Papéis de trabalho
+
+O mesmo agente pode assumir os papéis abaixo; não criar agentes ou cronogramas adicionais por padrão.
+
+1. Arquiteto: identificar contratos, reutilização e impacto nos ambientes.
+2. Implementador: fazer a menor alteração coerente, validar entradas e preservar assinaturas.
+3. Auditor: testar sucesso, falhas, regressões, isolamento e segurança; corrigir problemas encontrados.
+4. Documentador: atualizar cabeçalhos, API, versões, exemplos, limitações e evidências.
+
+## Contrato de novas extensões
+
+Antes do registro, documentar nome, versão, finalidade, responsabilidades, ambientes, dependências, regras específicas do agente, API completa (assinaturas, tipos, defaults, retornos, erros, efeitos), inicialização, exemplos, limitações, testes e histórico. Documentar cada função pública. Não acrescentar propriedades públicas sem contrato. Funções puras síncronas; I/O assíncrono por Promise. Não silenciar falhas.
+
+## Fluxo de implementação
+
+Ler o código atual e os contratos; planejar brevemente; implementar apenas o escopo solicitado; testar; auditar; corrigir; verificar o commit e comunicar evidências. Não declarar sucesso sem comprovação. Testar Node real e navegador real quando aplicável; simulação não substitui execução real. Testes podem ficar separados da biblioteca quando autorizados. Não modificar aplicações consumidoras sem autorização.
+
+## Versionamento
+
+Versão inicial 1.0.0. SemVer: patch para correções, minor para adições compatíveis, major para quebra autorizada. Atualizar versão da biblioteca e da extensão afetada em mudanças funcionais, histórico e README. Alterações exclusivamente documentais não exigem incremento. Não alterar assinaturas existentes sem autorização.
+
+## Segurança e integração
+
+Validação de entrada, erros claros, isolamento de ambientes, inicialização explícita e encerramento documentado. Autorização de operações protegidas pertence ao servidor. Não confiar no navegador para segurança. Não publicar credenciais, nem introduzir dependências ou licenças sem avaliação e autorização. O repositório é público.
+
+## Estado inicial
+
+Núcleo 1.0.0 importado do repositório Base. AJAX e SQLite ainda não incorporados. A futura migração deve preservar as 78 funções SQLite e verificar seus contratos e testes antes de substituir a implementação original. Não migrar nem alterar aplicações consumidoras sem solicitação. Não confundir testes simulados anteriores com testes reais. O README é a visão de integração; dotas.js é a referência técnica.
