@@ -48,3 +48,11 @@ Validação de entrada, erros claros, isolamento de ambientes, inicialização e
 ## Estado inicial
 
 Núcleo 1.0.0 importado do repositório Base. AJAX implementado em extensions/ajax.js; SQLite ainda não incorporado. A futura migração deve preservar as 78 funções SQLite e verificar seus contratos e testes antes de substituir a implementação original. Não migrar nem alterar aplicações consumidoras sem solicitação. Não confundir testes simulados anteriores com testes reais. O README é a visão de integração; dotas.js é a referência técnica.
+
+## Migration — regras obrigatórias
+
+- Extensão `extensions/migration.js` 1.0.2; 108 funções públicas; sem SQL universal.
+- Preservar as sete seções e a API pública. Manifestos e migrações devem ser JSON serializável.
+- Planejar, aprovar e executar separadamente. Invalidar planos quando configuração ou registros mudarem. Nunca executar alterações destrutivas automaticamente.
+- Adaptadores devem garantir bloqueio, histórico durável, verificação estrutural e recuperação. Não simular sucesso de recursos ausentes.
+- Testes de contrato em Node.js 22/24 aprovados no Actions #21; Chromium pendente de confirmação. Adaptadores reais ainda não implementados. Não confundir teste simulado com certificação de banco.
