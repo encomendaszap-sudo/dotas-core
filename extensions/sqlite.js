@@ -1,6 +1,6 @@
 /*
 01 — Documentação e agente
-SERVIÇO: dotas.sqlite | VERSÃO: 1.4.10
+SERVIÇO: dotas.sqlite | VERSÃO: 1.5.0
 Portabilidade Base: navegador/OPFS e Node >=22 com node:sqlite. Adaptador Migration Node e navegador; Node usa BEGIN IMMEDIATE no plano inteiro, navegador bloqueio local. Não converte histórico legado automaticamente. Backup Node via VACUUM INTO. Restauração Node para arquivo novo, sem substituir banco ativo; OPFS pendente.
 As funções estruturais legadas continuam disponíveis; não misturar os dois históricos.
 Dependências: Dotas Core, Dotas AJAX para rede, SQLite WASM remoto fixado.
@@ -403,15 +403,16 @@ function rebuildSimple(t,column,newType,check){
  if(!check&&!cols.some(c=>c.name===column))throw Error('Coluna inexistente');
  const objects=exec("SELECT type,name,sql FROM sqlite_master WHERE type IN ('table','view','trigger','index') AND sql IS NOT NULL");
  if(objects.some(o=>o.type==='view'||o.type==='trigger'))throw Error('Views ou triggers exigem reconstrução especializada');
- if(api.listTables().some(n=>exec('PRAGMA foreign_key_list('+ident(n)+')').some(f=>n===t||f.table.toLowerCase()===t.toLowerCase())))throw Error('Dependência referencial');
+ if(api.listTables().some(n=>exec('PRAGMA foreign_key_list('+ident(n)+')').some(f=>f.table.toLowerCase()===t.toLowerCase())))throw Error('Dependência referencial');
  const original=objects.find(o=>o.type==='table'&&o.name===t)?.sql;
  const def=c=>ident(c.name)+' '+type(c.type)+(c.pk?' PRIMARY KEY':'')+(c.notnull?' NOT NULL':'');
  const prefix='CREATE TABLE '+ident(t)+' ('+cols.map(def).join(',');
  const suffix=original?.startsWith(prefix)?original.slice(prefix.length,-1):null;
- const checks=[];let rest=suffix;
+ const checks=[],foreignKeys=[];let rest=suffix;
+ const fkSQL=v=>',CONSTRAINT '+ident(v.name)+' FOREIGN KEY ('+ident(v.column)+') REFERENCES '+ident(v.references.table)+' ('+ident(v.references.column)+')';
  const pattern=/^,CONSTRAINT "?(ck_[A-Za-z0-9_]+)"? CHECK \("?(\w+)"? (>=|<=|!=|=|>|<) (-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)\)/i;
- while(rest){const m=rest.match(pattern);if(!m)break;const [,name,column,operator,value]=m;if(!cols.some(c=>c.name===column)||!Number.isFinite(Number(value)))break;checks.push({name,column,operator,value:Number(value)});rest=rest.slice(m[0].length);}
- const expected=prefix+checks.map(v=>',CONSTRAINT '+ident(v.name)+' CHECK ('+ident(v.column)+' '+v.operator+' '+String(v.value)+')').join('')+')';
+ while(rest){const m=rest.match(pattern);if(!m){const fk=rest.match(/^,CONSTRAINT "?(fk_[A-Za-z0-9_]+)"? FOREIGN KEY \("?(\w+)"?\) REFERENCES "?(\w+)"? \("?(\w+)"?\)/);if(!fk)break;const [,name,column,table,target]=fk;foreignKeys.push({name,column,references:{table,column:target}});rest=rest.slice(fk[0].length);continue;}const [,name,column,operator,value]=m;if(!cols.some(c=>c.name===column)||!Number.isFinite(Number(value)))break;checks.push({name,column,operator,value:Number(value)});rest=rest.slice(m[0].length);}
+ const expected=prefix+checks.map(v=>',CONSTRAINT '+ident(v.name)+' CHECK ('+ident(v.column)+' '+v.operator+' '+String(v.value)+')').join('')+foreignKeys.map(fkSQL).join('')+')';
  const indexes=exec('PRAGMA index_list('+ident(t)+')').filter(i=>i.origin!=='pk');
  if(rest!==''||original!==expected||cols.some(c=>c.dflt_value!==null||c.pk>1)||indexes.some(i=>i.origin!=='c'||i.partial))throw Error('Estrutura não suportada para reconstrução');
  const indexSQL=indexes.map(i=>{
@@ -423,8 +424,9 @@ function rebuildSimple(t,column,newType,check){
  const names=cols.map(c=>ident(c.name)).join(',');
  const exact=cols.flatMap(c=>['typeof('+ident(c.name)+')','hex(CAST('+ident(c.name)+' AS BLOB))',ident(c.name)+' IS NULL']).join(',');
  const defs=cols.map(c=>!check&&c.name===column?ident(c.name)+' '+newType:def(c));
- if(check?.remove){const i=checks.findIndex(v=>v.name===check.remove);if(i<0)throw Error('CHECK inexistente');checks.splice(i,1);}else if(check){const {name,column,operator,value}=check;if(!cols.some(c=>c.name===column)||!['>=','<=','>','<','=','!='].includes(operator)||typeof value!=='number'||!Number.isFinite(value)||!name.startsWith('ck_'))throw Error('CHECK inválido');if(checks.some(v=>v.name===name))throw Error('CHECK duplicado');checks.push({name,column,operator,value});}
+ if(check?.removeForeign){const i=foreignKeys.findIndex(v=>v.name===check.removeForeign);if(i<0)throw Error('FK inexistente');foreignKeys.splice(i,1);}else if(check?.type==='foreignKey'){const v=check;if(typeof v.name!=='string'||!v.name.startsWith('fk_')||!cols.some(c=>c.name===v.column)||!v.references||v.references.table.toLowerCase()===t.toLowerCase()||!api.describeTable(v.references.table).some(c=>c.name===v.references.column&&c.pk===1)||api.describeTable(v.references.table).filter(c=>c.pk).length!==1||foreignKeys.some(f=>f.name===v.name))throw Error('FK inválida');foreignKeys.push(v);}else if(check?.remove){const i=checks.findIndex(v=>v.name===check.remove);if(i<0)throw Error('CHECK inexistente');checks.splice(i,1);}else if(check){const {name,column,operator,value}=check;if(!cols.some(c=>c.name===column)||!['>=','<=','>','<','=','!='].includes(operator)||typeof value!=='number'||!Number.isFinite(value)||!name.startsWith('ck_'))throw Error('CHECK inválido');if(checks.some(v=>v.name===name))throw Error('CHECK duplicado');checks.push({name,column,operator,value});}
  for(const v of checks)defs.push('CONSTRAINT '+ident(v.name)+' CHECK ('+ident(v.column)+' '+v.operator+' '+String(v.value)+')');
+ for(const v of foreignKeys)defs.push(fkSQL(v).slice(1));
  const before=exec('SELECT COUNT(*) AS n FROM '+ident(t))[0].n;
  exec('CREATE TABLE '+ident(tmp)+' ('+defs.join(',')+')');
  exec('INSERT INTO '+ident(tmp)+' ('+names+') SELECT '+names+' FROM '+ident(t));
@@ -453,6 +455,7 @@ function structural(action,a){
  case 'alterColumn':return rebuildSimple(t,a.column,a.type);
  case 'addConstraint':{
  const v=a.constraint;
+ if(v?.type==='foreignKey'){if(Object.keys(v).some(k=>!['type','name','column','references'].includes(k))||!v.references||Object.keys(v.references).some(k=>!['table','column'].includes(k)))throw Error('FK inválida');return rebuildSimple(t,null,null,v);}
  if(v?.type==='check'){if(Object.keys(v).some(k=>!['type','name','column','operator','value'].includes(k)))throw Error('CHECK inválido');return rebuildSimple(t,null,null,v);}
  if(!v||v.type!=='unique'||Object.keys(v).some(k=>!['type','name','columns'].includes(k)))throw Error('Somente restrição unique por índice suportada');
  ident(v.name);if(!v.name.startsWith('uq_'))throw Error('Nome de restrição deve começar com uq_');
@@ -460,6 +463,7 @@ function structural(action,a){
  return structural('createIndex',{table:t,name:v.name,columns:v.columns,unique:true});
  }
  case 'removeConstraint':{
+ if(typeof a.name==='string'&&a.name.startsWith('fk_'))return rebuildSimple(t,null,null,{removeForeign:a.name});
  if(typeof a.name==='string'&&a.name.startsWith('ck_'))return rebuildSimple(t,null,null,{remove:a.name});
  if(typeof a.name!=='string'||!a.name.startsWith('uq_')||!exec('PRAGMA index_list('+q+')').some(i=>i.name===a.name&&i.unique&&i.origin==='c'))throw Error('Restrição unique removível inexistente');
  return structural('dropIndex',{table:t,name:a.name});
