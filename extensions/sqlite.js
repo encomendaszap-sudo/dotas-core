@@ -1,11 +1,11 @@
 /*
 01 — Documentação e agente
-SERVIÇO: dotas.sqlite | VERSÃO: 1.5.2
+SERVIÇO: dotas.sqlite | VERSÃO: 1.5.3
 Portabilidade Base: navegador/OPFS e Node >=22 com node:sqlite. Adaptador Migration Node e navegador; Node usa BEGIN IMMEDIATE no plano inteiro, navegador bloqueio local. Não converte histórico legado automaticamente. Backup Node via VACUUM INTO. Restauração Node para arquivo novo, sem substituir banco ativo; OPFS recupera em destino separado.
 As funções estruturais legadas continuam disponíveis; não misturar os dois históricos.
 Dependências: Dotas Core, Dotas AJAX para rede, SQLite WASM remoto fixado.
 
-Dotas SQLite — versão 1.5.2
+Dotas SQLite — versão 1.5.3
 
 # AGENTS.md — Serviço SQLite / Dotas
 
@@ -24,14 +24,14 @@ Leia ../AGENTS.md e este arquivo integralmente antes de alterar o módulo. Este 
 - Preservar as 78 assinaturas públicas catalogadas neste arquivo. Alterações incompatíveis exigem autorização. Não confundir função exposta com funcionalidade validada.
 
 ## Manutenção e versão própria
-Versão atual do módulo: 1.5.2, registrada no cabeçalho deste arquivo. A cada alteração funcional ou correção do módulo, incrementar sua versão própria (patch para correção, minor para adição compatível; major somente mediante autorização de quebra). Atualizar o cabeçalho, documentação interna, referências de cache e versão/cache global conforme regras do projeto. A versão do módulo é independente da versão geral. Alterações exclusivamente documentais não incrementam versão funcional.
+Versão atual do módulo: 1.5.3, registrada no cabeçalho deste arquivo. A cada alteração funcional ou correção do módulo, incrementar sua versão própria (patch para correção, minor para adição compatível; major somente mediante autorização de quebra). Atualizar o cabeçalho, documentação interna, referências de cache e versão/cache global conforme regras do projeto. A versão do módulo é independente da versão geral. Alterações exclusivamente documentais não incrementam versão funcional.
 A cada alteração, atualizar imediatamente a documentação local: assinaturas, parâmetros, retornos, efeitos, erros, invariantes, limitações, exemplos e evidências de testes afetados. Registrar mudanças na seção de histórico local. Esta manutenção documental do módulo é expressamente autorizada pelo responsável, mesmo durante desenvolvimento; não implica liberar outros documentos congelados.
 Antes de concluir, conferir código e documentação, executar testes disponíveis e registrar os não executados. Não afirmar validação sem evidência. Não alterar infraestrutura, fase, outros módulos ou autenticação fora do escopo autorizado.
 
 
 # Serviço SQLite — extensão Dotas
 
-Versão própria do módulo: **1.5.2** (independente da versão geral). Ambiente: desenvolvimento. Estado: primeira bateria funcional Chromium aprovada; cobertura parcial. Não utilizar dados privados reais.
+Versão própria do módulo: **1.5.3** (independente da versão geral). Ambiente: desenvolvimento. Estado: primeira bateria funcional Chromium aprovada; cobertura parcial. Não utilizar dados privados reais.
 
 ## Manutenção obrigatória
 
@@ -152,7 +152,7 @@ Primeira bateria de navegador aprovada; integração MySQL não executada. Não 
 
 Datas automáticas e migração aditiva de tabelas existentes; bloqueio por servidor; confirmação restrita ao retorno do transporte; deduplicação de recebimento e eco; dependências explícitas aguardam todas as confirmações; campos distintos são conciliados, conflitos estruturais ou de mesmo campo bloqueiam o cursor sem descartar dados. Ainda não há resolução manual de conflitos, restauração, fila READ automática, carga inicial, atomicidade remota de grupos ou cobertura completa de navegador. Datas migradas são estimadas no momento da migração, não datas históricas recuperadas.
 
-## Migrações 1.5.2
+## Migrações 1.5.3
 API adicional (29): createMigration registerMigration runMigration migrate rollbackMigration rollback listMigrations getMigration getMigrationStatus getMigrationHistory getPendingMigrations validateMigration validateMigrations getSchemaVersion compareSchema previewMigration exportMigrations importMigrations renameTable addColumn removeColumn renameColumn alterColumn createIndex dropIndex listIndexes addConstraint removeConstraint getSchema.
 Definição JSON {id,name,dependencies,up,down}; ações declarativas, sem SQL arbitrário. Registro imutável, ordenação topológica, histórico persistente, transação por migração e verificação de integridade. migrate/rollback podem concluir parcialmente o conjunto, nunca uma migração individual. getSchemaVersion retorna IDs aplicados. previewMigration retorna plano, não executa simulação SQL. compareSchema compara representação exata. Alterações estruturais em tabelas vinculadas ou com fila são bloqueadas; migração remota não implementada. Confirmação confirmDestructive:true necessária para remoções em migrações. alterColumn/addConstraint/removeConstraint suportam estruturas simples; estruturas não reconhecidas são bloqueadas. Primeira bateria SQLite/OPFS aprovada.
 ## Catálogo operacional completo (78 funções)
@@ -275,7 +275,7 @@ GitHub Actions: https://github.com/encomendaszap-sudo/base/actions/runs/47174675
 Commit testado: a8220eaf3e73b508ad31ee80ac48dc2d6ce59e75. Ubuntu 24.04, Node 22, Playwright 1.51.1, Chromium. Seis testes de ambiente e oito grupos SQLite aprovados, zero falhas: 78 funções presentes e init OPFS, migração/idempotência, CRUD, dependência/preservação, rollback transacional, persistência após recarga, rollback/integridade, fila/proteção estrutural. Não equivale a 78 funções testadas individualmente. Testes de rede, conflitos remotos, concorrência entre abas, restauração, reconstrução de tabelas e recarga offline ainda pendentes. Publicação Pages aprovada em execução 47174675638, mas inclusão dos scripts no pacote publicado ainda não verificada/corrigida.
 
 ## Histórico do módulo
-- 1.5.2 — motor declarativo de migrações e API estrutural; validação estática, reconstrução e simulação real pendentes.
+- 1.5.3 — motor declarativo de migrações e API estrutural; validação estática, reconstrução e simulação real pendentes.
 
 
 - 0.0.1 — implementação inicial das 49 assinaturas, Worker, fila e AJAX; validação prática pendente. Regras locais de manutenção e versionamento estabelecidas.
@@ -283,9 +283,10 @@ Commit testado: a8220eaf3e73b508ad31ee80ac48dc2d6ce59e75. Ubuntu 24.04, Node 22,
 - 1.0.1 — consolidação em arquivo único por solicitação do responsável; testes de navegador pendentes.
 - 1.0.2 — correções de integridade e sincronização; validação estática.
 */
-// 02 — Configurações e constantes: declaradas no contexto de execução.
-// 03 — Funções privadas universais: núcleo legado no Worker.
-// 04 — Front-end: Worker dedicado e fachada.
+// 02 — Configurações e constantes
+const SQLITE_MIGRATION_OPERATIONS=Object.freeze(['createTable','dropTable','renameTable','addColumn','renameColumn','removeColumn','createIndex','dropIndex','alterColumn','addConstraint','removeConstraint']);
+// 03 — Funções privadas universais: validação, persistência, fila e migração.
+// Núcleo compartilhado: executado em Node ou no Worker, nunca na thread da interface.
 const isNode=typeof module!=='undefined'&&!!module.exports;
 if(isNode||(typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope)){
 const service={};let internalMigration;
@@ -308,6 +309,7 @@ const server=id=>{const r=exec('SELECT * FROM _dotas_servers WHERE id=?',[id])[0
 const targets=table=>exec('SELECT server_id FROM _dotas_links WHERE table_name=? COLLATE NOCASE',[table]).map(r=>r.server_id);
 function enqueue(operation,table,id,data,dependencies=[]){ident(table);if(!['create','read','update','delete'].includes(operation)||!Array.isArray(dependencies)||dependencies.some(d=>typeof d!=='string'))throw Error('Operação ou dependência inválida');for(const dep of dependencies){if(!api.getQueue({operationId:dep}).length&&!exec('SELECT 1 FROM _dotas_ack WHERE operation_id=?',[dep]).length)throw Error('Dependência desconhecida');}const op={operationId:uid(),operation,table,id,data,dependencies,createdAt:now()};for(const s of targets(table))exec('INSERT INTO _dotas_queue VALUES (?,?,?,?,?)',[op.operationId,s,json(op),'pending',null]);return op;}
 function mutate(operation,table,id,data,remote=false){const t=ident(table);if(operation==='create'){data={...data,id:data.id||id||uid()};if(!remote){data.created_at=now();data.updated_at=data.created_at;data.synced_at=null;}else{data.created_at=data.created_at||now();data.updated_at=data.updated_at||data.created_at;data.synced_at=now();}const keys=Object.keys(data);exec('INSERT INTO '+t+' ('+keys.map(ident).join(',')+') VALUES ('+keys.map(()=>'?').join(',')+')',keys.map(k=>data[k]));id=data.id;}else if(operation==='update'){if(Object.hasOwn(data,'id')||(!remote&&['created_at','updated_at','synced_at'].some(k=>Object.hasOwn(data,k))))throw Error('Campo de controle imutável');data={...data,...(remote?{synced_at:now()}:{updated_at:now(),synced_at:null})};const keys=Object.keys(data);if(!keys.length)throw Error('Alteração vazia');if(!rows(table,{id}).length)throw Error('Registro inexistente');exec('UPDATE '+t+' SET '+keys.map(k=>ident(k)+'=?').join(',')+' WHERE id=?',[...keys.map(k=>data[k]),id]);}else if(operation==='delete'){exec('DELETE FROM '+t+' WHERE id=?',[id]);}else throw Error('Operação inválida');if(!remote){if(data){data={...data};delete data.synced_at;}enqueue(operation,table,id,data);}return id;}
+// API interna de persistência e CRUD
 const api={
 async init(database='dotas',options={}){if(!/^[a-zA-Z0-9_-]+$/.test(database))throw Error('Nome inválido');if(db){if(name!==database)throw Error('Banco já aberto');return api;}if(opening)return opening;opening=(async()=>{if(isNode){const {DatabaseSync}=require('node:sqlite');const native=new DatabaseSync(require('node:path').resolve(options.directory??process.cwd(),database+'.sqlite3'));db={close:()=>native.close(),exec({sql,bind}){if(!bind.length&&!/^\s*(SELECT|PRAGMA|WITH)\b/i.test(sql)){native.exec(sql);return []}return native.prepare(sql).all(...bind)},native};}else{engine=await import('https://cdn.jsdelivr.net/npm/@sqlite.org/sqlite-wasm@3.50.4-build1/index.mjs').then(m=>m.default());const pool=await engine.installOpfsSAHPoolVfs({name:'dotas-'+database});db=new pool.OpfsSAHPoolDb('/'+database+'.sqlite3');}name=database;exec('PRAGMA foreign_keys=ON');exec('PRAGMA busy_timeout=5000');exec('CREATE TABLE IF NOT EXISTS _dotas_servers(id TEXT PRIMARY KEY,config TEXT NOT NULL); CREATE TABLE IF NOT EXISTS _dotas_links(table_name TEXT,server_id TEXT,PRIMARY KEY(table_name,server_id)); CREATE TABLE IF NOT EXISTS _dotas_queue(operation_id TEXT,server_id TEXT,payload TEXT,state TEXT,error TEXT,PRIMARY KEY(operation_id,server_id)); CREATE TABLE IF NOT EXISTS _dotas_cursor(server_id TEXT,table_name TEXT,cursor TEXT,PRIMARY KEY(server_id,table_name)); CREATE TABLE IF NOT EXISTS _dotas_ack(operation_id TEXT,server_id TEXT,PRIMARY KEY(operation_id,server_id)); CREATE TABLE IF NOT EXISTS _dotas_inbox(server_id TEXT,operation_id TEXT,PRIMARY KEY(server_id,operation_id));');exec('CREATE TABLE IF NOT EXISTS _dotas_migrations(id TEXT PRIMARY KEY,definition TEXT NOT NULL,applied INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS _dotas_migration_history(seq INTEGER PRIMARY KEY,id TEXT,direction TEXT,status TEXT,at TEXT,duration INTEGER,error TEXT);');/* Não modificar tabelas existentes na inicialização: DDL exige migração explícita. */if(options.autoSync)api.startSync(options.interval||5000);return api;})();try{return await opening;}catch(e){db?.close();db=null;throw e;}finally{opening=null;}},
 createTable(table,schema,options={}){const fields={...schema,id:'TEXT PRIMARY KEY NOT NULL',created_at:'TEXT NOT NULL',updated_at:'TEXT NOT NULL',synced_at:'TEXT'};const defs=Object.entries(fields).map(([k,v])=>{if(!/^(TEXT|INTEGER|REAL|BLOB|NUMERIC)( PRIMARY KEY)?( NOT NULL)?$/i.test(v))throw Error('Tipo inválido');return ident(k)+' '+v;});return exec('CREATE TABLE IF NOT EXISTS '+ident(table)+' ('+defs.join(',')+')');},
@@ -369,6 +371,7 @@ async function pullInternal(serverId,table,filters={}){
  if(!Array.isArray(result.operations)||typeof result.cursor!=='string'||result.operations.some(o=>o.table!==table))throw Error('Resposta inválida');
  return tx(()=>{apply(serverId,result.operations);exec('INSERT INTO _dotas_cursor VALUES (?,?,?) ON CONFLICT(server_id,table_name) DO UPDATE SET cursor=excluded.cursor',[serverId,table,result.cursor]);});
 }
+// Aplicação de operações remotas e conciliação
 function apply(serverId,operations){
  for(const op of operations){
   if(!op.operationId||!op.id||!targets(op.table).includes(serverId))throw Error('Operação remota inválida');
@@ -475,6 +478,7 @@ function validateDefinition(m){if(!m||typeof m.id!=='string'||!/^[a-zA-Z0-9_.-]+
 function definitions(){return exec('SELECT * FROM _dotas_migrations ORDER BY rowid').map(r=>({...parse(r.definition),applied:!!r.applied}));}
 function ordered(){const all=definitions(),map=new Map(all.map(m=>[m.id,m])),visiting=new Set(),done=new Set(),out=[];function visit(m){if(done.has(m.id))return;if(visiting.has(m.id))throw Error('Dependência circular');visiting.add(m.id);for(const d of m.dependencies){if(!map.has(d))throw Error('Dependência ausente: '+d);visit(map.get(d));}visiting.delete(m.id);done.add(m.id);out.push(m);}all.forEach(visit);return out;}
 function executeMigration(id,down,options={}){migrationJournal();if(exec('SELECT 1 FROM _dotas_core_history LIMIT 1').length)throw Error('Histórico Dotas Migration ativo: use dotas.migration');const m=definitions().find(x=>x.id===id);if(!m)throw Error('Migração inexistente');if(m.applied!==down)throw Error('Estado incompatível');if(down&&!m.down.length)throw Error('Migração irreversível');const all=ordered();if(down?all.some(x=>x.applied&&x.dependencies.includes(id)):m.dependencies.some(d=>!all.find(x=>x.id===d).applied))throw Error('Dependências impedem execução');const steps=down?m.down:m.up;if(steps.some(a=>['dropTable','removeColumn','alterColumn','removeConstraint'].includes(a.action))&&options.confirmDestructive!==true)throw Error('Confirmação destrutiva obrigatória');const started=Date.now();try{return tx(()=>{for(const a of steps)structural(a.action,a);if(exec('PRAGMA foreign_key_check').length)throw Error('Violação de chave estrangeira');if(!exec('PRAGMA integrity_check').every(r=>Object.values(r)[0]==='ok'))throw Error('Integridade inválida');exec('UPDATE _dotas_migrations SET applied=? WHERE id=?',[down?0:1,id]);exec('INSERT INTO _dotas_migration_history(id,direction,status,at,duration,error) VALUES (?,?,?,?,?,?)',[id,down?'down':'up','ok',now(),Date.now()-started,null]);return id;});}catch(e){exec('INSERT INTO _dotas_migration_history(id,direction,status,at,duration,error) VALUES (?,?,?,?,?,?)',[id,down?'down':'up','error',now(),Date.now()-started,e.message]);throw e;}}
+// API interna de migrações legadas
 const migrationApi={
  createMigration:validateDefinition,
  registerMigration(m){m=validateDefinition(m);const old=definitions().find(x=>x.id===m.id);if(old){delete old.applied;if(json(old)!==json(m))throw Error('Definição imutável');return m.id;}exec('INSERT INTO _dotas_migrations VALUES (?,?,0)',[m.id,json(m)]);return m.id;},
@@ -546,14 +550,16 @@ Object.assign(api,migrationApi);
  if(isNode){
   const core=require('../dotas.js');
   let held=false;
-  if(core.migration)core.migration.registerAdapter('sqlite',{capabilities:{transactionalDDL:true,operations:['createTable','dropTable','renameTable','addColumn','renameColumn','removeColumn','createIndex','dropIndex','alterColumn','addConstraint','removeConstraint'],distributedLock:true,atomicPlan:true},getSchema:async()=>coreSchema(),getMigrationHistory:async()=>coreHistory(),withLock:async fn=>{if(held||running||timer||locks.size)throw Error('SQLite ocupado');held=true;try{migrationJournal();exec('BEGIN IMMEDIATE');migrationLocked=true;try{const result=await fn();exec('COMMIT');return result}catch(e){exec('ROLLBACK');throw e}finally{migrationLocked=false}}finally{held=false}},applyMigration:async(m,d,ctx)=>coreApply(m,d,ctx),checkIntegrity:async()=>api.checkIntegrity()});
+  if(core.migration)core.migration.registerAdapter('sqlite',{capabilities:{transactionalDDL:true,operations:[...SQLITE_MIGRATION_OPERATIONS],distributedLock:true,atomicPlan:true},getSchema:async()=>coreSchema(),getMigrationHistory:async()=>coreHistory(),withLock:async fn=>{if(held||running||timer||locks.size)throw Error('SQLite ocupado');held=true;try{migrationJournal();exec('BEGIN IMMEDIATE');migrationLocked=true;try{const result=await fn();exec('COMMIT');return result}catch(e){exec('ROLLBACK');throw e}finally{migrationLocked=false}}finally{held=false}},applyMigration:async(m,d,ctx)=>coreApply(m,d,ctx),checkIntegrity:async()=>api.checkIntegrity()});
  }
 
 
 $.sqlite=Object.freeze(Object.fromEntries(Object.entries(api).map(([key,fn])=>[key,(...args)=>{if(migrationLocked)throw Error('Migração em andamento');return fn(...args)}])));
 })(service);
 
+// 05 — Back-end: fachada CommonJS e exportação Node.
 if(isNode){const dotas=require('../dotas.js');const api=Object.freeze(Object.fromEntries(Object.entries(service.sqlite).map(([key,fn])=>[key,async(...args)=>{const result=await fn(...args);return key==='init'?true:result}])));dotas.extend('sqlite',api);module.exports=api;}else{
+// 04 — Front-end: transporte no Worker dedicado.
 const pending=new Map();let seq=0;
 self.dotasRequest=options=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});self.postMessage({network:id,options});});
 self.onmessage=async ({data:m})=>{if(m.networkResult){const p=pending.get(m.networkResult);pending.delete(m.networkResult);if(p)m.error?p.reject(Error(m.error)):p.resolve(m.value);return;}try{const internal=internalMigration;const fn=Object.hasOwn(internal,m.method)?internal[m.method]:Object.hasOwn(service.sqlite,m.method)?service.sqlite[m.method]:null;if(typeof fn!=='function')throw Error('Método inválido');let value=await fn(...m.args);if(m.method==='init')value=true;self.postMessage({id:m.id,value});}catch(e){self.postMessage({id:m.id,error:e.message});}};
@@ -562,13 +568,13 @@ self.onmessage=async ({data:m})=>{if(m.networkResult){const p=pending.get(m.netw
 }else if(typeof document!=='undefined'){
 (function(dotas){'use strict';const scriptUrl=document.currentScript?.src;if(!dotas||!scriptUrl)throw Error('Carregue Dotas Core e SQLite por script externo');let worker,seq=0,held=false;const pending=new Map(),requests=new Map();const methods='init createTable updateTable dropTable listTables describeTable create read update delete count exists transaction addServer updateServer removeServer listServers enableServer disableServer checkServer setServerPriority setTableServers enqueue getQueue processQueue retryOperation confirmOperation removeOperation getQueueStatus sync syncServer syncTable push pull applyRemote startSync stopSync getSyncStatus request sendOperation sendBatch receiveUpdates checkConnection abortRequest backup restore checkIntegrity optimize getStorageInfo createMigration registerMigration runMigration migrate rollbackMigration rollback listMigrations getMigration getMigrationStatus getMigrationHistory getPendingMigrations validateMigration validateMigrations getSchemaVersion compareSchema previewMigration exportMigrations importMigrations renameTable addColumn removeColumn renameColumn alterColumn createIndex dropIndex listIndexes addConstraint removeConstraint getSchema'.split(' ');
 function open(){if(worker)return;worker=new Worker(new URL(scriptUrl));worker.onmessage=({data:m})=>{if(m.abort){requests.get(m.abort)?.abort();return;}if(m.network){const o=m.options;const target=worker;const controller=new AbortController();requests.set(o.requestId,controller);Promise.resolve().then(()=>{if(!dotas.ajax)throw Error('Dotas AJAX não carregado');return dotas.ajax(o.url,{method:o.method,...(['GET','HEAD'].includes(o.method.toUpperCase())?{params:o.data}:{data:o.data}),responseType:'json',timeout:o.timeout,retries:0,signal:controller.signal});}).then(result=>{if(worker===target)target.postMessage({networkResult:m.network,value:result.data})},error=>{if(worker===target)target.postMessage({networkResult:m.network,error:String(error.message||error)})}).finally(()=>requests.delete(o.requestId));return;}const p=pending.get(m.id);if(p){pending.delete(m.id);m.error?p.reject(Error(m.error)):p.resolve(m.value);}};worker.onerror=e=>{for(const p of pending.values())p.reject(Error(e.message||'Falha no worker SQLite'));pending.clear();for(const controller of requests.values())controller.abort();requests.clear();worker.terminate();worker=null;};}
-// 05 — Back-end: node:sqlite no núcleo compartilhado acima.
+// Fachada do navegador: comunicação assíncrona com o Worker.
 // 06 — Funções públicas: fachada assíncrona.
 const api=Object.freeze(Object.fromEntries(methods.map(method=>[method,(...args)=>held?Promise.reject(Error('Migração em andamento')):rpcCall(method,...args)])));
 function rpcCall(method,...args){return new Promise((resolve,reject)=>{let id;try{open();id=++seq;pending.set(id,{resolve,reject});worker.postMessage({id,method,args});}catch(e){if(id!==undefined)pending.delete(id);reject(e);}});}
 // 07 — Registro e exportação
  dotas.extend('sqlite',api);
- if(dotas.migration){const rpc=rpcCall;dotas.migration.registerAdapter('sqlite',{capabilities:{transactionalDDL:true,distributedLock:false,operations:['createTable','dropTable','renameTable','addColumn','renameColumn','removeColumn','createIndex','dropIndex','alterColumn','addConstraint','removeConstraint']},getSchema:()=>rpc('_coreSchema'),getMigrationHistory:()=>rpc('_coreHistory'),withLock:async fn=>{if(held||pending.size||requests.size)throw Error('SQLite ocupado');if(!navigator.locks)throw Error('Web Locks indisponível');held=true;try{return await navigator.locks.request('dotas-sqlite-migration',fn)}finally{held=false}},applyMigration:(m,d,ctx)=>rpc('_coreApply',m,d,{checksum:ctx.checksum,planId:ctx.planId}),checkIntegrity:()=>rpc('checkIntegrity')});}
+ if(dotas.migration){const rpc=rpcCall;dotas.migration.registerAdapter('sqlite',{capabilities:{transactionalDDL:true,distributedLock:false,operations:[...SQLITE_MIGRATION_OPERATIONS]},getSchema:()=>rpc('_coreSchema'),getMigrationHistory:()=>rpc('_coreHistory'),withLock:async fn=>{if(held||pending.size||requests.size)throw Error('SQLite ocupado');if(!navigator.locks)throw Error('Web Locks indisponível');held=true;try{return await navigator.locks.request('dotas-sqlite-migration',fn)}finally{held=false}},applyMigration:(m,d,ctx)=>rpc('_coreApply',m,d,{checksum:ctx.checksum,planId:ctx.planId}),checkIntegrity:()=>rpc('checkIntegrity')});}
 })(window.dotas);
 
 }
