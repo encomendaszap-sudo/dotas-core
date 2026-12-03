@@ -4,7 +4,7 @@
 
 **Um núcleo. Múltiplos serviços. Dois ambientes.**
 
-![Versão](https://img.shields.io/badge/versão-1.0.0-blue)
+![Versão](https://img.shields.io/badge/versão-1.1.0-blue)
 ![JavaScript](https://img.shields.io/badge/JavaScript-nativo-F7DF1E)
 ![Node](https://img.shields.io/badge/Node.js-CommonJS-339933)
 ![Dependências](https://img.shields.io/badge/dependências_do_núcleo-0-success)
@@ -24,12 +24,12 @@ flowchart TD
     A[Aplicação web] --> C[Dotas Core]
     B[Aplicação Node.js] --> C
     C --> D[Registro de extensões]
-    D -. futuro .-> E[AJAX]
+    D --> E[AJAX]
     D -. futuro .-> F[SQLite]
     D -. futuro .-> G[Adaptadores de ambiente]
 ```
 
-Toda a implementação da biblioteca permanece em um único arquivo, [dotas.js](dotas.js). As extensões são registradas internamente, com documentação própria. As aplicações consumidoras não precisam conhecer seus detalhes privados.
+O núcleo permanece em [dotas.js](dotas.js). As extensões ficam em extensions/, com documentação própria. As aplicações consumidoras não precisam conhecer seus detalhes privados.
 
 ## Utilização
 
@@ -51,7 +51,7 @@ dotas.extend("math", { sum: (a, b) => a + b });
 console.log(dotas.math.sum(2, 3));
 ```
 
-Copie o mesmo arquivo para o projeto consumidor. Não há pacote npm publicado nem suporte ESM formalizado nesta versão. O exemplo registra um serviço demonstrativo, não incluído por padrão.
+Copie dotas.js e as extensões necessárias para o projeto consumidor. Não há pacote npm publicado nem suporte ESM formalizado nesta versão. O exemplo registra um serviço demonstrativo, não incluído por padrão.
 
 ## API
 
@@ -68,11 +68,11 @@ Nomes inválidos, reservados e duplicados são rejeitados. O registro é local a
 
 ## Evolução
 
-- [x] Núcleo extensível 1.0.0
+- [x] Núcleo extensível 1.1.0
 - [x] Documentação e contrato de extensões
 - [x] Testes iniciais em contextos simulados
 - [ ] Testes reais automatizados em navegador e Node.js
-- [ ] Serviço AJAX nativo
+- [x] Serviço AJAX nativo (1.0.0; testes pendentes)
 - [ ] Migração das 78 funções SQLite existentes
 - [ ] Adaptadores específicos de ambiente e integração com aplicações
 
@@ -82,19 +82,24 @@ A ordem é indicativa, não autorização automática de implementação.
 
 ```text
 dotas-core/
-├── dotas.js   # Núcleo, extensões e documentação técnica
+├── dotas.js   # Núcleo universal
+├── extensions/ajax.js # Transporte HTTP
 ├── AGENTS.md  # Instruções para agentes
 └── README.md  # Visão geral e integração
 ```
 
 ## Desenvolvimento e agentes
 
-Leia [AGENTS.md](AGENTS.md) e os cabeçalhos internos de [dotas.js](dotas.js). Preserve a API, use chamadas diretas entre serviços e mantenha documentação e versões coerentes. Não introduza dependências, Observer ou arquivos adicionais de implementação sem autorização.
+Leia [AGENTS.md](AGENTS.md) e os cabeçalhos internos de [dotas.js](dotas.js). Preserve a API, use chamadas diretas entre serviços e mantenha documentação e versões coerentes. Não introduza dependências, Observer ou arquivos de implementação fora do padrão extensions/ sem autorização.
 
 ## Estado e limitações
 
-Versão 1.0.0: núcleo inicial. Testes simulados de registro, consulta, ambientes e rejeição de nomes foram realizados no projeto de origem. Testes reais ainda pendentes. AJAX, SQLite, sincronização e integração de aplicações não estão implementados neste repositório. Nenhuma licença de distribuição foi definida.
+Versão 1.1.0: núcleo inicial. Testes simulados de registro, consulta, ambientes e rejeição de nomes foram realizados no projeto de origem. Testes reais ainda pendentes. SQLite, sincronização e integração de aplicações ainda não estão implementados. Nenhuma licença de distribuição foi definida.
 
 ---
 
-**Dotas Core** · JavaScript universal · 1.0.0
+**Dotas Core** · JavaScript universal · 1.1.0
+
+## AJAX 1.0.0
+
+No navegador, carregue `dotas.js` e depois `extensions/ajax.js`. No Node CommonJS, use `require('./extensions/ajax.js')` após importar o núcleo. A extensão registra `dotas.ajax` automaticamente. Exemplo: `await dotas.ajax.get('https://example.com/api')`. Retorna `{id,status,ok,url,headers,data}`. Consulte o cabeçalho da extensão para as 16 operações, opções e limites. Testes de integração pendentes.
