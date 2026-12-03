@@ -1,0 +1,31 @@
+const assert=require("node:assert/strict");
+const migration=require("../extensions/migration.js");
+async function main(){
+ const schema={tables:{}},journal=[];
+ const a={capabilities:{},async getSchema(){return structuredClone(schema)},async getMigrationHistory(){return structuredClone(journal)},async withLock(fn){return fn()},async applyMigration(m,d,c){for(const o of m[d]){if(o.type==="createTable")schema.tables[o.args[0]]=o.args[1];else if(o.type==="dropTable")delete schema.tables[o.args[0]];else throw Error("unsupported")}journal.push({id:m.id,version:m.version,checksum:c.checksum,status:d==="up"?"applied":"rolledBack"})}};
+ assert.equal(Object.keys(migration).length,108);
+ migration.registerAdapter("test",a);migration.init({adapter:"test"});
+ assert.throws(()=>migration.validateManifest({version:"1",tables:{x:{columns:{id:null}}}}));
+ const table={columns:{id:{type:"integer"}}};
+ migration.registerManifest({version:"1",tables:{x:table}});
+ migration.registerMigration({id:"a",version:"1",up:[migration.createTable("x",table)],down:[migration.dropTable("x")]});
+ let p=await migration.migrate();
+ await assert.rejects(migration.executePlan(p.id),{code:"APPROVAL"});
+ assert.throws(()=>migration.approvePlan(p.id),{code:"APPROVAL"});
+ migration.approvePlan(p.id,{allowDestructive:true});
+ migration.updateManifest({version:"1",tables:{x:table}});
+ await assert.rejects(migration.executePlan(p.id),{code:"PLAN"});
+ p=await migration.dryRun();assert.deepEqual(schema.tables,{});
+ migration.approvePlan(p.id,{allowDestructive:true});
+ assert.equal((await migration.executePlan(p.id)).completed,1);
+ assert.deepEqual(await migration.compareSchema(),[]);
+ assert.equal((await migration.getPendingMigrations()).length,0);
+ p=await migration.rollbackMigration("a");migration.approvePlan(p.id,{allowDestructive:true});
+ await migration.executePlan(p.id);assert.deepEqual(schema.tables,{});
+ p=await migration.migrate();migration.approvePlan(p.id,{allowDestructive:true});
+ schema.tables.external=table;
+ await assert.rejects(migration.executePlan(p.id),{code:"STALE"});
+ await assert.rejects(migration.backup(),{code:"UNSUPPORTED"});
+ console.log("PASS: Migration contract, approval, stale plans, rollback");
+}
+main().catch(e=>{console.error(e);process.exitCode=1});
