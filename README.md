@@ -120,3 +120,8 @@ Testes de contrato com adaptador simulado aprovados em Node.js 22 e 24 (Actions 
 ## Fechamento da etapa de estabilização — SQLite 1.5.1
 
 Node 22, Node 24 e Chromium aprovados no commit 912106d. A fachada bloqueia chamadas durante migrações; OPFS não oferece acesso simultâneo garantido entre abas. Histórico legado ativo exige conversão explícita futura, sem conversão automática. Chaves compostas, cascatas, triggers, views e reconstrução complexa ficam para etapa estrutural; não são requisitos desta etapa. Testes específicos de concorrência adicionados, aguardando CI. Não declarar suporte integral nem prontidão de produção.
+
+
+## Encerramento estrutural — SQLite 1.5.4
+
+Versões de referência: Core 1.2.0, AJAX 1.0.0, Migration 1.0.5, SQLite 1.5.4. SQLite mantém 78 funções públicas e sete divisões ordenadas; núcleo compartilhado, Worker, navegador e fachada Node encapsulados. Carregamento explícito: Core, Migration (quando necessário, antes de SQLite), SQLite; AJAX antes do transporte HTTP. CI Node 22, Node 24 e Chromium aprovada no commit b3ebe4dfdf4afafc96ffbc962600fb0e105dd6e5. Encerrar refatoração estética: funções compactadas não impedem aceite desta etapa. Próxima etapa: auditoria final de contratos, documentação e evidências; não ampliar escopo. Limitações de OPFS entre abas, histórico legado e DDL complexo permanecem documentadas, sem promessa de suporte integral ou produção.
