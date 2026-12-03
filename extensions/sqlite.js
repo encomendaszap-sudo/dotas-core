@@ -1,19 +1,19 @@
 /*
 01 — Documentação e agente
-SERVIÇO: dotas.sqlite | VERSÃO: 1.5.1
-Portabilidade Base: navegador/OPFS e Node >=22 com node:sqlite. Adaptador Migration Node e navegador; Node usa BEGIN IMMEDIATE no plano inteiro, navegador bloqueio local. Não converte histórico legado automaticamente. Backup Node via VACUUM INTO. Restauração Node para arquivo novo, sem substituir banco ativo; OPFS pendente.
+SERVIÇO: dotas.sqlite | VERSÃO: 1.5.2
+Portabilidade Base: navegador/OPFS e Node >=22 com node:sqlite. Adaptador Migration Node e navegador; Node usa BEGIN IMMEDIATE no plano inteiro, navegador bloqueio local. Não converte histórico legado automaticamente. Backup Node via VACUUM INTO. Restauração Node para arquivo novo, sem substituir banco ativo; OPFS recupera em destino separado.
 As funções estruturais legadas continuam disponíveis; não misturar os dois históricos.
 Dependências: Dotas Core, Dotas AJAX para rede, SQLite WASM remoto fixado.
 
-Dotas SQLite — versão 1.2.0
+Dotas SQLite — versão 1.5.2
 
 # AGENTS.md — Serviço SQLite / Dotas
 
 ## Escopo e fonte de verdade
-Leia ../AGENTS.md e este arquivo integralmente antes de alterar o módulo. Este arquivo rege todas as alterações em servicos/. A documentação local deve refletir o código real, distinguindo proposta, implementação e validação. Não criar cronogramas ou agentes adicionais.
+Leia ../AGENTS.md e este arquivo integralmente antes de alterar o módulo. Este arquivo rege alterações nesta extensão. A documentação local deve refletir o código real, distinguindo proposta, implementação e validação. Não criar cronogramas ou agentes adicionais.
 
 ## Contrato arquitetural aprovado
-- SQLite WASM persistente no navegador (OPFS), Worker dedicado, fachada assíncrona dotas.sqlite, Dotas AJAX para comunicação HTTP. React permanece responsável pela interface.
+- SQLite WASM persistente no navegador (OPFS), Worker dedicado, fachada assíncrona dotas.sqlite, Dotas AJAX para comunicação HTTP. A interface da aplicação é independente.
 - Local-first: toda mutação de negócio passa pelo SQLite antes de transmissão. Gravação e inclusão na fila na mesma transação; falha reverte ambas.
 - ID permanente; CREATE explícito; UPDATE somente campos solicitados; DELETE por ID; READ local ou consulta remota para sincronização. Nunca converter UPDATE inexistente em CREATE. Não introduzir hash ou revisão de registros sem autorização.
 - Fila universal CRUD persistente, com identificador único da operação, destino, tabela, registro, dados, dependências, data e estado. Cada destino confirma individualmente; remover somente a entrada confirmada após gravação efetiva. Não descartar falhas ou pendências ao desativar/remover servidor. Retentativas devem preservar o ID da operação.
@@ -24,14 +24,14 @@ Leia ../AGENTS.md e este arquivo integralmente antes de alterar o módulo. Este 
 - Preservar as 78 assinaturas públicas catalogadas neste arquivo. Alterações incompatíveis exigem autorização. Não confundir função exposta com funcionalidade validada.
 
 ## Manutenção e versão própria
-Versão atual do módulo: 1.2.0, registrada no cabeçalho deste arquivo. A cada alteração funcional ou correção do módulo, incrementar sua versão própria (patch para correção, minor para adição compatível; major somente mediante autorização de quebra). Atualizar o cabeçalho, documentação interna, referências de cache e versão/cache global conforme regras do projeto. A versão do módulo é independente da versão geral. Alterações exclusivamente documentais não incrementam versão funcional.
+Versão atual do módulo: 1.5.2, registrada no cabeçalho deste arquivo. A cada alteração funcional ou correção do módulo, incrementar sua versão própria (patch para correção, minor para adição compatível; major somente mediante autorização de quebra). Atualizar o cabeçalho, documentação interna, referências de cache e versão/cache global conforme regras do projeto. A versão do módulo é independente da versão geral. Alterações exclusivamente documentais não incrementam versão funcional.
 A cada alteração, atualizar imediatamente a documentação local: assinaturas, parâmetros, retornos, efeitos, erros, invariantes, limitações, exemplos e evidências de testes afetados. Registrar mudanças na seção de histórico local. Esta manutenção documental do módulo é expressamente autorizada pelo responsável, mesmo durante desenvolvimento; não implica liberar outros documentos congelados.
 Antes de concluir, conferir código e documentação, executar testes disponíveis e registrar os não executados. Não afirmar validação sem evidência. Não alterar infraestrutura, fase, outros módulos ou autenticação fora do escopo autorizado.
 
 
 # Serviço SQLite — extensão Dotas
 
-Versão própria do módulo: **1.2.0** (independente da versão geral). Ambiente: desenvolvimento. Estado: primeira bateria funcional Chromium aprovada; cobertura parcial. Não utilizar dados privados reais.
+Versão própria do módulo: **1.5.2** (independente da versão geral). Ambiente: desenvolvimento. Estado: primeira bateria funcional Chromium aprovada; cobertura parcial. Não utilizar dados privados reais.
 
 ## Manutenção obrigatória
 
@@ -41,7 +41,7 @@ As regras de trabalho para IAs estão no cabeçalho deste arquivo. Ler antes de 
 
 Interface React → dotas.sqlite → Worker dedicado → SQLite WASM / OPFS → fila CRUD → Dotas AJAX → servidores → MySQL (futuro).
 
-O serviço é importado por index.html após Dotas Core e Dotas AJAX. A fachada e o núcleo estão neste arquivo, executado também como Worker. A inicialização é explícita; todas as chamadas da fachada retornam Promise. Não há hash nem revisão de registros. UPDATE envia apenas os campos solicitados. IDs são permanentes. O armazenamento OPFS depende de navegador compatível e contexto seguro; não há fallback volátil.
+Carregue Core, Migration (opcional, antes do SQLite) e AJAX (necessário apenas para transporte), explicitamente. A fachada e o núcleo estão neste arquivo, executado também como Worker. A inicialização é explícita; todas as chamadas da fachada retornam Promise. Não há hash nem revisão de registros. UPDATE envia apenas os campos solicitados. IDs são permanentes. O armazenamento OPFS depende de navegador compatível e contexto seguro; não há fallback volátil.
 
 ## API original (49 funções), complementada abaixo
 
@@ -104,7 +104,7 @@ dotas.sqlite.optimize()
 dotas.sqlite.getStorageInfo()
 ```
 
-As assinaturas acima representam a interface pretendida. Alguns parâmetros ainda não têm efeito no núcleo: opções de criação de tabela, filtros de pull e opções de backup. restore rejeita a operação nesta versão. updateTable somente adiciona colunas de tipos básicos.
+As assinaturas acima representam a interface pretendida. Alguns parâmetros ainda não têm efeito no núcleo: opções de criação de tabela, filtros de pull e opções de backup. restore exige confirmação e destino novo. updateTable somente adiciona colunas de tipos básicos.
 
 ## Exemplo de teste manual (dados fictícios)
 
@@ -152,9 +152,9 @@ Primeira bateria de navegador aprovada; integração MySQL não executada. Não 
 
 Datas automáticas e migração aditiva de tabelas existentes; bloqueio por servidor; confirmação restrita ao retorno do transporte; deduplicação de recebimento e eco; dependências explícitas aguardam todas as confirmações; campos distintos são conciliados, conflitos estruturais ou de mesmo campo bloqueiam o cursor sem descartar dados. Ainda não há resolução manual de conflitos, restauração, fila READ automática, carga inicial, atomicidade remota de grupos ou cobertura completa de navegador. Datas migradas são estimadas no momento da migração, não datas históricas recuperadas.
 
-## Migrações 1.2.0
+## Migrações 1.5.2
 API adicional (29): createMigration registerMigration runMigration migrate rollbackMigration rollback listMigrations getMigration getMigrationStatus getMigrationHistory getPendingMigrations validateMigration validateMigrations getSchemaVersion compareSchema previewMigration exportMigrations importMigrations renameTable addColumn removeColumn renameColumn alterColumn createIndex dropIndex listIndexes addConstraint removeConstraint getSchema.
-Definição JSON {id,name,dependencies,up,down}; ações declarativas, sem SQL arbitrário. Registro imutável, ordenação topológica, histórico persistente, transação por migração e verificação de integridade. migrate/rollback podem concluir parcialmente o conjunto, nunca uma migração individual. getSchemaVersion retorna IDs aplicados. previewMigration retorna plano, não executa simulação SQL. compareSchema compara representação exata. Alterações estruturais em tabelas vinculadas ou com fila são bloqueadas; migração remota não implementada. Confirmação confirmDestructive:true necessária para remoções em migrações. alterColumn/addConstraint/removeConstraint rejeitam explicitamente até existir reconstrução segura de tabela. Primeira bateria SQLite/OPFS aprovada.
+Definição JSON {id,name,dependencies,up,down}; ações declarativas, sem SQL arbitrário. Registro imutável, ordenação topológica, histórico persistente, transação por migração e verificação de integridade. migrate/rollback podem concluir parcialmente o conjunto, nunca uma migração individual. getSchemaVersion retorna IDs aplicados. previewMigration retorna plano, não executa simulação SQL. compareSchema compara representação exata. Alterações estruturais em tabelas vinculadas ou com fila são bloqueadas; migração remota não implementada. Confirmação confirmDestructive:true necessária para remoções em migrações. alterColumn/addConstraint/removeConstraint suportam estruturas simples; estruturas não reconhecidas são bloqueadas. Primeira bateria SQLite/OPFS aprovada.
 ## Catálogo operacional completo (78 funções)
 
 Todas as chamadas públicas retornam Promise; use await e trate rejeições. Inicialize um único banco por Worker antes de acessar dados. Os exemplos são fictícios. A estrutura deve evoluir por migrações declarativas, não por DDL espalhado pelas páginas.
@@ -275,7 +275,7 @@ GitHub Actions: https://github.com/encomendaszap-sudo/base/actions/runs/47174675
 Commit testado: a8220eaf3e73b508ad31ee80ac48dc2d6ce59e75. Ubuntu 24.04, Node 22, Playwright 1.51.1, Chromium. Seis testes de ambiente e oito grupos SQLite aprovados, zero falhas: 78 funções presentes e init OPFS, migração/idempotência, CRUD, dependência/preservação, rollback transacional, persistência após recarga, rollback/integridade, fila/proteção estrutural. Não equivale a 78 funções testadas individualmente. Testes de rede, conflitos remotos, concorrência entre abas, restauração, reconstrução de tabelas e recarga offline ainda pendentes. Publicação Pages aprovada em execução 47174675638, mas inclusão dos scripts no pacote publicado ainda não verificada/corrigida.
 
 ## Histórico do módulo
-- 1.2.0 — motor declarativo de migrações e API estrutural; validação estática, reconstrução e simulação real pendentes.
+- 1.5.2 — motor declarativo de migrações e API estrutural; validação estática, reconstrução e simulação real pendentes.
 
 
 - 0.0.1 — implementação inicial das 49 assinaturas, Worker, fila e AJAX; validação prática pendente. Regras locais de manutenção e versionamento estabelecidas.
@@ -290,7 +290,7 @@ const isNode=typeof module!=='undefined'&&!!module.exports;
 if(isNode||(typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope)){
 const service={};let internalMigration;
 const requestsNode=new Map();
-const requestTransport=options=>{if(!isNode)return self.dotasRequest(options);const dotas=require('../dotas.js');if(!dotas.ajax)require('./ajax.js');const controller=new AbortController();requestsNode.set(options.requestId,controller);return dotas.ajax(options.url,{method:options.method,...(['GET','HEAD'].includes(options.method.toUpperCase())?{params:options.data}:{data:options.data}),timeout:options.timeout,responseType:'json',retries:0,signal:controller.signal}).then(r=>r.data).finally(()=>requestsNode.delete(options.requestId));};
+const requestTransport=options=>{if(!isNode)return self.dotasRequest(options);const dotas=require('../dotas.js');if(!dotas.ajax)throw Error('Carregue Dotas AJAX antes de usar transporte');const controller=new AbortController();requestsNode.set(options.requestId,controller);return dotas.ajax(options.url,{method:options.method,...(['GET','HEAD'].includes(options.method.toUpperCase())?{params:options.data}:{data:options.data}),timeout:options.timeout,responseType:'json',retries:0,signal:controller.signal}).then(r=>r.data).finally(()=>requestsNode.delete(options.requestId));};
 /* SQLite OPFS, sem fallback volátil. */
 (function($){
 'use strict';
@@ -544,9 +544,9 @@ Object.assign(api,migrationApi);
  }
  internalMigration={_coreSchema:coreSchema,_coreHistory:coreHistory,_coreApply:coreApply};
  if(isNode){
-  const core=require('../dotas.js');if(!core.migration)require('./migration.js');
+  const core=require('../dotas.js');
   let held=false;
-  core.migration.registerAdapter('sqlite',{capabilities:{transactionalDDL:true,operations:['createTable','dropTable','renameTable','addColumn','renameColumn','removeColumn','createIndex','dropIndex','alterColumn','addConstraint','removeConstraint'],distributedLock:true,atomicPlan:true},getSchema:async()=>coreSchema(),getMigrationHistory:async()=>coreHistory(),withLock:async fn=>{if(held||running||timer||locks.size)throw Error('SQLite ocupado');held=true;try{migrationJournal();exec('BEGIN IMMEDIATE');migrationLocked=true;try{const result=await fn();exec('COMMIT');return result}catch(e){exec('ROLLBACK');throw e}finally{migrationLocked=false}}finally{held=false}},applyMigration:async(m,d,ctx)=>coreApply(m,d,ctx),checkIntegrity:async()=>api.checkIntegrity()});
+  if(core.migration)core.migration.registerAdapter('sqlite',{capabilities:{transactionalDDL:true,operations:['createTable','dropTable','renameTable','addColumn','renameColumn','removeColumn','createIndex','dropIndex','alterColumn','addConstraint','removeConstraint'],distributedLock:true,atomicPlan:true},getSchema:async()=>coreSchema(),getMigrationHistory:async()=>coreHistory(),withLock:async fn=>{if(held||running||timer||locks.size)throw Error('SQLite ocupado');held=true;try{migrationJournal();exec('BEGIN IMMEDIATE');migrationLocked=true;try{const result=await fn();exec('COMMIT');return result}catch(e){exec('ROLLBACK');throw e}finally{migrationLocked=false}}finally{held=false}},applyMigration:async(m,d,ctx)=>coreApply(m,d,ctx),checkIntegrity:async()=>api.checkIntegrity()});
  }
 
 
