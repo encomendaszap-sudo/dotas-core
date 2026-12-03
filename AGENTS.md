@@ -6,14 +6,14 @@ Atue como especialista em JavaScript universal, arquitetura modular, segurança 
 
 ## Arquitetura obrigatória
 
-- Um único arquivo de implementação: dotas.js. Documentação técnica e regras específicas ficam junto ao código.
+- Núcleo em dotas.js; cada extensão em extensions/<nome>.js, com documentação e regras específicas junto ao código.
 - Identificador público dotas; registro exclusivamente por dotas.extend(nome, serviço).
 - Nomes de módulos minúsculos ASCII, métodos camelCase, verbos claros.
 - Serviços objetos ou funções; dependências explícitas, registradas antes do consumo; chamadas diretas. Sem Observer, dependências circulares ou mutação de protótipos.
 - Lógica universal primeiro; adaptadores browser, Node e worker protegidos por detecção de ambiente.
 - Não alterar núcleo para acomodar módulos sem necessidade demonstrada.
 - Não executar conexões, timers, migrações ou operações de negócio na carga.
-- Não introduzir dependências externas, arquivos de implementação, empacotadores ou novos padrões sem autorização.
+- Não introduzir dependências externas, empacotadores ou novos padrões sem autorização.
 - Não incluir segredos, credenciais ou dados privados no arquivo compartilhado.
 
 ## Papéis de trabalho
@@ -35,7 +35,7 @@ Ler o código atual e os contratos; planejar brevemente; implementar apenas o es
 
 ## Versionamento
 
-Versão inicial 1.0.0. SemVer: patch para correções, minor para adições compatíveis, major para quebra autorizada. Atualizar versão da biblioteca e da extensão afetada em mudanças funcionais, histórico e README. Alterações exclusivamente documentais não exigem incremento. Não alterar assinaturas existentes sem autorização.
+Versão atual 1.1.0 (AJAX 1.0.0). SemVer: patch para correções, minor para adições compatíveis, major para quebra autorizada. Atualizar versão da biblioteca e da extensão afetada em mudanças funcionais, histórico e README. Alterações exclusivamente documentais não exigem incremento. Não alterar assinaturas existentes sem autorização.
 
 ## Segurança e integração
 
@@ -43,4 +43,4 @@ Validação de entrada, erros claros, isolamento de ambientes, inicialização e
 
 ## Estado inicial
 
-Núcleo 1.0.0 importado do repositório Base. AJAX e SQLite ainda não incorporados. A futura migração deve preservar as 78 funções SQLite e verificar seus contratos e testes antes de substituir a implementação original. Não migrar nem alterar aplicações consumidoras sem solicitação. Não confundir testes simulados anteriores com testes reais. O README é a visão de integração; dotas.js é a referência técnica.
+Núcleo 1.0.0 importado do repositório Base. AJAX implementado em extensions/ajax.js; SQLite ainda não incorporado. A futura migração deve preservar as 78 funções SQLite e verificar seus contratos e testes antes de substituir a implementação original. Não migrar nem alterar aplicações consumidoras sem solicitação. Não confundir testes simulados anteriores com testes reais. O README é a visão de integração; dotas.js é a referência técnica.
