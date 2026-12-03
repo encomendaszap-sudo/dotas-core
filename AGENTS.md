@@ -75,3 +75,27 @@ Versões de referência: Core 1.2.0, AJAX 1.0.0, Migration 1.0.5, SQLite 1.5.4. 
 ## Aceite final do escopo atual
 
 CI de referência 47200887419 aprovada nos três ambientes. Versões Core 1.2.0, AJAX 1.0.0, Migration 1.0.5 e SQLite 1.5.4. Encerrar o ciclo de desenvolvimento atual; não reabrir etapas por estética ou funcionalidades fora do escopo. README consolidado prevalece sobre descrições históricas de estado. Limitações documentadas não equivalem a suporte implementado. Não declarar prontidão de produção nem cobertura integral. Novas funcionalidades requerem novo planejamento.
+
+## Evolução autorizada — SQLite 1.6.0
+
+### SQLite 1.6.0 — consulta local e fallback remoto
+
+`await dotas.sqlite.read(table, filters, options)` consulta primeiro o SQLite local. Se houver registros, retorna imediatamente. Se o resultado estiver vazio, consulta o primeiro servidor vinculado e habilitado, por prioridade. Sem servidor ativo vinculado, retorna a lista local vazia. `localOnly: true` ou `limit: 0` impede o fallback.
+
+O servidor deve implementar `POST query`, recebendo `{table, filters, options}` e retornando `{rows: [...]}`, inclusive uma lista vazia quando não houver resultados. Deve validar filtros, tabelas e permissões. AJAX precisa estar carregado. Os resultados remotos não são gravados automaticamente no cache; cursor, fila e sincronização permanecem independentes.
+
+Falhas NETWORK e TIMEOUT são convertidas em `error.code === 'OFFLINE'`, indicando que a ausência de dados locais não confirma ausência no servidor. Erros HTTP, cancelamento e outros erros não são classificados como offline. Resposta com formato inválido gera INVALID_RESPONSE. O Worker preserva mensagem, código e status HTTP. Paginação e apresentação de mensagens são responsabilidades da aplicação; não foi acrescentada paginação à biblioteca.
+
+```js
+try {
+  const registros = await dotas.sqlite.read('clientes', {nome: 'Exemplo'});
+  console.log(registros);
+} catch (error) {
+  if (error.code === 'OFFLINE') console.warn(error.message);
+  else throw error;
+}
+```
+
+Implementação: [commit f3d1950](https://github.com/encomendaszap-sudo/dotas-core/commit/f3d1950e0b052691a36fb50ce0c467038845f0c6). Validação de sintaxe realizada; testes específicos do fallback e integração com servidor real ainda pendentes.
+
+Não introduzir paginação, exclusão lógica, novas tabelas, alteração do cursor ou cache automático neste escopo. Preservar as 78 funções públicas. A aceitação histórica de 1.5.4 não certifica o novo comportamento.
