@@ -20,6 +20,7 @@ jobs:
       - run: node --test testes/core.test.cjs
       - run: node testes/ajax.cjs
       - run: node testes/migration.cjs
+      - run: node testes/sqlite.cjs
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
