@@ -1,6 +1,6 @@
 /*
 01 — Documentação e agente
-SERVIÇO: dotas.sqlite | VERSÃO: 1.4.4
+SERVIÇO: dotas.sqlite | VERSÃO: 1.4.5
 Portabilidade Base: navegador/OPFS e Node >=22 com node:sqlite. Adaptador Migration Node e navegador; Node usa BEGIN IMMEDIATE no plano inteiro, navegador bloqueio local. Não converte histórico legado automaticamente. Backup Node via VACUUM INTO. Restauração Node para arquivo novo, sem substituir banco ativo; OPFS pendente.
 As funções estruturais legadas continuam disponíveis; não misturar os dois históricos.
 Dependências: Dotas Core, Dotas AJAX para rede, SQLite WASM remoto fixado.
@@ -245,7 +245,7 @@ Todas as chamadas públicas retornam Promise; use await e trate rejeições. Ini
 - addColumn(table,column,type) — adiciona coluna.
 - removeColumn(table,column,options={}) — remove coluna com confirmDestructive:true.
 - renameColumn(table,column,name) — renomeia coluna.
-- alterColumn(table,column,type) — indisponível, rejeita.
+- alterColumn(table,column,type) — reconstrução transacional restrita a tabelas simples, sem coerção de valores.
 - createIndex(table,name,columns,options={}) — cria índice; unique opcional.
 - dropIndex(table,name) — remove índice criado explicitamente.
 - listIndexes(table) — metadados dos índices.
@@ -394,6 +394,34 @@ const field=(k)=>{ident(k);if(controls.has(k.toLowerCase()))throw Error('Campo r
 const type=v=>{if(typeof v!=='string'||!/^(TEXT|INTEGER|REAL|BLOB|NUMERIC)( NOT NULL)?$/i.test(v))throw Error('Tipo inválido');return v;};
 const tableGuard=t=>{ident(t);if(!api.describeTable(t).length)throw Error('Tabela inexistente');if(locks.size||running||targets(t).length||api.getQueue().some(q=>q.table.toLowerCase()===t.toLowerCase()))throw Error('Alteração estrutural bloqueada: sincronização ou vínculo ativo');};
 const actions=['createTable','updateTable','dropTable','renameTable','addColumn','removeColumn','renameColumn','alterColumn','createIndex','dropIndex','addConstraint','removeConstraint'];
+
+// Reconstrução restrita: somente DDL simples produzido pelo próprio serviço.
+// Não interpretar SQL arbitrário nem remover dependências silenciosamente.
+function rebuildSimple(t,column,newType){
+ tableGuard(t);field(column);type(newType);
+ const cols=api.describeTable(t);
+ if(!cols.some(c=>c.name===column))throw Error('Coluna inexistente');
+ const objects=exec("SELECT type,name,sql FROM sqlite_master WHERE type IN ('table','view','trigger','index') AND sql IS NOT NULL");
+ if(objects.some(o=>o.type==='view'||o.type==='trigger'))throw Error('Views ou triggers exigem reconstrução especializada');
+ if(api.listTables().some(n=>exec('PRAGMA foreign_key_list('+ident(n)+')').some(f=>n===t||f.table.toLowerCase()===t.toLowerCase())))throw Error('Dependência referencial');
+ const original=objects.find(o=>o.type==='table'&&o.name===t)?.sql;
+ const def=c=>ident(c.name)+' '+type(c.type)+(c.pk?' PRIMARY KEY':'')+(c.notnull?' NOT NULL':'');
+ const expected='CREATE TABLE '+ident(t)+' ('+cols.map(def).join(',')+')';
+ if(original!==expected||cols.some(c=>c.dflt_value!==null||c.pk>1)||exec('PRAGMA index_list('+ident(t)+')').some(i=>i.origin!=='pk'))throw Error('Estrutura não suportada para reconstrução');
+ const tmp='rebuild_'+uid().replaceAll('-','');
+ const names=cols.map(c=>ident(c.name)).join(',');
+ const defs=cols.map(c=>c.name===column?ident(c.name)+' '+newType:def(c));
+ const before=exec('SELECT COUNT(*) AS n FROM '+ident(t))[0].n;
+ exec('CREATE TABLE '+ident(tmp)+' ('+defs.join(',')+')');
+ exec('INSERT INTO '+ident(tmp)+' ('+names+') SELECT '+names+' FROM '+ident(t));
+ const after=exec('SELECT COUNT(*) AS n FROM '+ident(tmp))[0].n;
+ if(before!==after)throw Error('Contagem divergente');
+ // Não permitir coerção silenciosa de valores pelo novo tipo.
+ if(exec('SELECT '+names+' FROM '+ident(t)+' EXCEPT SELECT '+names+' FROM '+ident(tmp)).length||exec('SELECT '+names+' FROM '+ident(tmp)+' EXCEPT SELECT '+names+' FROM '+ident(t)).length)throw Error('Conversão alteraria valores');
+ exec('DROP TABLE '+ident(t));exec('ALTER TABLE '+ident(tmp)+' RENAME TO '+ident(t));
+ if(exec('PRAGMA foreign_key_check').length||!exec('PRAGMA integrity_check').every(r=>Object.values(r)[0]==='ok'))throw Error('Integridade inválida');
+}
+
 function structural(action,a){
  const t=a.table;
  if(action==='createTable'){if(api.describeTable(t).length)throw Error('Tabela já existe');return api.createTable(t,a.schema);}
@@ -407,7 +435,8 @@ function structural(action,a){
  case 'renameColumn':exec('ALTER TABLE '+q+' RENAME COLUMN '+field(a.column)+' TO '+field(a.name));break;
  case 'createIndex':if(!Array.isArray(a.columns)||!a.columns.length)throw Error('Colunas obrigatórias');exec('CREATE '+(a.unique?'UNIQUE ':'')+'INDEX '+ident(a.name)+' ON '+q+' ('+a.columns.map(ident).join(',')+')');break;
  case 'dropIndex':if(!api.listIndexes(t).some(i=>i.name===a.name&&i.origin==='c'))throw Error('Índice não removível');exec('DROP INDEX '+ident(a.name));break;
- case 'alterColumn':case 'addConstraint':case 'removeConstraint':throw Error('Reconstrução de tabela ainda não habilitada: preservação de dependências obrigatória');
+ case 'alterColumn':return rebuildSimple(t,a.column,a.type);
+ case 'addConstraint':case 'removeConstraint':throw Error('Reconstrução de tabela ainda não habilitada: preservação de dependências obrigatória');
  default:throw Error('Ação inválida');
  }
 }
@@ -436,7 +465,7 @@ const migrationApi={
  addColumn(table,column,type){return tx(()=>structural('addColumn',{table,column,type}));},
  removeColumn(table,column,options={}){if(!options.confirmDestructive)throw Error('Confirmação obrigatória');return tx(()=>structural('removeColumn',{table,column}));},
  renameColumn(table,column,name){return tx(()=>structural('renameColumn',{table,column,name}));},
- alterColumn(table,column,type){return structural('alterColumn',{table,column,type});},
+ alterColumn(table,column,type){return tx(()=>structural('alterColumn',{table,column,type}));},
  createIndex(table,name,columns,options={}){return tx(()=>structural('createIndex',{table,name,columns,unique:options.unique}));},
  dropIndex(table,name){return tx(()=>structural('dropIndex',{table,name}));},
  listIndexes(table){return exec('PRAGMA index_list('+ident(table)+')');},
