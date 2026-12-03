@@ -32,3 +32,4 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node testes/browser.cjs
       - run: node testes/ajax-browser.cjs
+      - run: node testes/migration-browser.cjs
