@@ -4,7 +4,7 @@
 
 **Um núcleo. Múltiplos serviços. Dois ambientes.**
 
-![Versão](https://img.shields.io/badge/versão-1.1.0-blue)
+![Versão](https://img.shields.io/badge/versão-1.2.0-blue)
 ![JavaScript](https://img.shields.io/badge/JavaScript-nativo-F7DF1E)
 ![Node](https://img.shields.io/badge/Node.js-CommonJS-339933)
 ![Dependências](https://img.shields.io/badge/dependências_do_núcleo-0-success)
@@ -94,20 +94,20 @@ Leia [AGENTS.md](AGENTS.md) e os cabeçalhos internos de [dotas.js](dotas.js). P
 
 ## Estado e limitações
 
-Versão 1.1.0: núcleo inicial. Testes simulados de registro, consulta, ambientes e rejeição de nomes foram realizados no projeto de origem. Testes reais ainda pendentes. SQLite, sincronização e integração de aplicações ainda não estão implementados. Nenhuma licença de distribuição foi definida.
+Versão 1.2.0: núcleo com extensões AJAX e Migration. Testes reais de ambiente Node e Chromium executados no GitHub Actions; Migration usa adaptador simulado. SQLite, sincronização e integração de aplicações ainda não estão implementados. Nenhuma licença de distribuição foi definida.
 
 ---
 
-**Dotas Core** · JavaScript universal · 1.1.0
+**Dotas Core** · JavaScript universal · 1.2.0
 
 ## AJAX 1.0.0
 
 No navegador, carregue `dotas.js` e depois `extensions/ajax.js`. No Node CommonJS, use `require('./extensions/ajax.js')` após importar o núcleo. A extensão registra `dotas.ajax` automaticamente. Exemplo: `await dotas.ajax.get('https://example.com/api')`. Retorna `{id,status,ok,url,headers,data}`. Consulte o cabeçalho da extensão para as 16 operações, opções e limites. Testes de integração pendentes.
 
-## Dotas Migration — 1.0.3
+## Dotas Migration — 1.0.4
 
 Extensão independente em `extensions/migration.js`, com 108 funções públicas e zero dependências de produção. Carregue o Core antes da extensão no navegador; no Node.js, importe a extensão diretamente.
 
 O manifesto declara a estrutura, o contrato define a interface e o adaptador executa as operações nativas. `migrate()`, `runMigration()` e `rollback()` produzem planos; `approvePlan(id, {allowDestructive:true})` autoriza o plano localmente e `executePlan(id)` executa sob bloqueio do adaptador. A aprovação local não substitui autorização do servidor.
 
-Testes de contrato com adaptador simulado aprovados em Node.js 22 e 24 (Actions #21). Chromium aprovado no Actions #21, na versão 1.0.2. Versão 1.0.3 aguarda regressão. Nenhum adaptador de banco real foi certificado. O Core permanece 1.1.0 até a conclusão da validação.
+Testes de contrato com adaptador simulado aprovados em Node.js 22 e 24 (Actions #31, Migration 1.0.4). Chromium aprovado no Actions #21 (Migration 1.0.2); regressão 1.0.4 pendente de confirmação. Nenhum adaptador de banco real foi certificado. Core 1.2.0 em validação.
