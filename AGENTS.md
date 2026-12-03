@@ -60,3 +60,8 @@ Núcleo 1.0.0 importado do repositório Base. AJAX implementado em extensions/aj
 
 ## SQLite — 1.5.0 / Migration — 1.0.5
 78 funções SQLite e 108 Migration. Node 22/24 e Chromium OPFS. Recuperação em destino separado; nunca sobrescrever banco ativo. Reconstrução restrita preserva índices simples e CHECK numéricos; UNIQUE por índice uq_, CHECK ck_, FK simples fk_ para chave primária única. Bloquear dependências de entrada, views, triggers e DDL não reconhecido. Carregar Migration antes de SQLite no navegador. Não misturar históricos legados. Versão 1.4.10 aprovada em Node 22/24; 1.5.0 aguarda CI. Não considerar pronta para produção sem validação adicional.
+
+
+## Fechamento da etapa de estabilização — SQLite 1.5.1
+
+Node 22, Node 24 e Chromium aprovados no commit 912106d. A fachada bloqueia chamadas durante migrações; OPFS não oferece acesso simultâneo garantido entre abas. Histórico legado ativo exige conversão explícita futura, sem conversão automática. Chaves compostas, cascatas, triggers, views e reconstrução complexa ficam para etapa estrutural; não são requisitos desta etapa. Testes específicos de concorrência adicionados, aguardando CI. Não declarar suporte integral nem prontidão de produção.
