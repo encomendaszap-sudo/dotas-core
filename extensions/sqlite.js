@@ -1,6 +1,6 @@
 /*
 01 — Documentação e agente
-SERVIÇO: dotas.sqlite | VERSÃO: 1.4.3
+SERVIÇO: dotas.sqlite | VERSÃO: 1.4.4
 Portabilidade Base: navegador/OPFS e Node >=22 com node:sqlite. Adaptador Migration Node e navegador; Node usa BEGIN IMMEDIATE no plano inteiro, navegador bloqueio local. Não converte histórico legado automaticamente. Backup Node via VACUUM INTO. Restauração Node para arquivo novo, sem substituir banco ativo; OPFS pendente.
 As funções estruturais legadas continuam disponíveis; não misturar os dois históricos.
 Dependências: Dotas Core, Dotas AJAX para rede, SQLite WASM remoto fixado.
@@ -448,7 +448,11 @@ Object.assign(api,migrationApi);
  // Adaptador nativo: transação SQLite inclui DDL e histórico durável.
  const migrationJournal=()=>exec('CREATE TABLE IF NOT EXISTS _dotas_core_history(seq INTEGER PRIMARY KEY,id TEXT NOT NULL,version TEXT NOT NULL,checksum TEXT NOT NULL,status TEXT NOT NULL)');
  const coreHistory=()=>{migrationJournal();if(exec('SELECT 1 FROM _dotas_migrations WHERE applied=1 LIMIT 1').length)throw Error('Histórico legado ativo: conversão explícita necessária');return exec('SELECT id,version,checksum,status FROM _dotas_core_history ORDER BY seq')};
- const coreSchema=()=>({tables:Object.fromEntries(api.listTables().map(t=>[t,{columns:Object.fromEntries(api.describeTable(t).map(c=>[c.name,{type:c.type,notNull:!!c.notnull,primaryKey:!!c.pk}]))}]))});
+ const coreSchema=()=>({tables:Object.fromEntries(api.listTables().map(t=>[t,{
+ columns:Object.fromEntries(api.describeTable(t).map(c=>[c.name,{type:c.type,notNull:!!c.notnull,primaryKey:!!c.pk,defaultValue:c.dflt_value}])),
+ indexes:Object.fromEntries(exec('PRAGMA index_list('+ident(t)+')').filter(i=>i.origin==='c').map(i=>[i.name,{unique:!!i.unique,columns:exec('PRAGMA index_info('+ident(i.name)+')').map(x=>x.name),partial:!!i.partial}])),
+ sql:exec('SELECT sql FROM sqlite_master WHERE type=? AND name=?',['table',t])[0]?.sql
+ }]))});
  function coreApply(m,d,context){
   migrationJournal();
   const apply=()=>{
@@ -459,12 +463,12 @@ Object.assign(api,migrationApi);
     const [t,a,b]=o.args;
     if(o.type==='createTable'){
      if(api.describeTable(t).length)throw Error('Tabela existente');
-     const defs=Object.entries(a.columns).map(([n,v])=>ident(n)+' '+type(v.type)+(v.primaryKey?' PRIMARY KEY':'')+(v.notNull?' NOT NULL':''));
+     if(Object.keys(a).some(k=>k!=='columns'))throw Error('Opções de tabela não suportadas');const defs=Object.entries(a.columns).map(([n,v])=>{if(Object.keys(v).some(k=>!['type','primaryKey','notNull'].includes(k)))throw Error('Opção de coluna não suportada');return ident(n)+' '+type(v.type)+(v.primaryKey?' PRIMARY KEY':'')+(v.notNull?' NOT NULL':'')});
      if(!defs.length)throw Error('Colunas obrigatórias');
      exec('CREATE TABLE '+ident(t)+' ('+defs.join(',')+')');
     }else if(o.type==='dropTable'){exec('DROP TABLE '+ident(t));}
     else if(o.type==='renameTable'){exec('ALTER TABLE '+ident(t)+' RENAME TO '+ident(a));}
-    else if(o.type==='addColumn'){exec('ALTER TABLE '+ident(t)+' ADD COLUMN '+ident(a)+' '+type(b.type));}
+    else if(o.type==='addColumn'){if(Object.keys(b).some(k=>!['type','notNull'].includes(k)))throw Error('Opção de coluna não suportada');exec('ALTER TABLE '+ident(t)+' ADD COLUMN '+ident(a)+' '+type(b.type)+(b.notNull?' NOT NULL':''));}
     else if(o.type==='renameColumn'){exec('ALTER TABLE '+ident(t)+' RENAME COLUMN '+ident(a)+' TO '+ident(b));}
     else if(o.type==='removeColumn'){exec('ALTER TABLE '+ident(t)+' DROP COLUMN '+ident(a));}
     else if(o.type==='createIndex'){if(!Array.isArray(b.columns)||!b.columns.length)throw Error('Colunas obrigatórias');exec('CREATE '+(b.unique?'UNIQUE ':'')+'INDEX '+ident(a)+' ON '+ident(t)+' ('+b.columns.map(ident).join(',')+')');}
