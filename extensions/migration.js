@@ -1,0 +1,109 @@
+/**
+ * 01 — Documentação e agente
+ * SERVIÇO: dotas.migration | VERSÃO: 1.0.0
+ * Gerenciador universal; sem SQL próprio. Adaptadores confiáveis são responsáveis
+ * por persistência, bloqueio distribuído, atomicidade e recuperação.
+ * AGENTE: nunca simule execução; preserve dados; não execute DDL na carga.
+ * Manifesto JSON: {version:string,tables:object,views?:object,triggers?:object}.
+ * Migração JSON: {id:string,version:string,dependsOn?:string[],up:operation[],down?:operation[]}.
+ * Operação: {type:string,args:array}; adaptador valida semântica e dialeto.
+ * API: funções de registro/consulta locais síncronas; checksum e I/O assíncronos.
+ * init({adapter, ...config}); registerAdapter(name,adapter); configure(options).
+ * Adaptador obrigatório: capabilities, getSchema(), getMigrationHistory(),
+ * withLock(async callback), applyMigration(definition, direction, context).
+ * applyMigration deve registrar histórico durável e verificar pós-condições;
+ * falhas parciais devem bloquear novas execuções até recuperação explícita.
+ * Métodos opcionais delegados recebem os argumentos originais; ausência rejeita.
+ * Planos vinculados ao checksum e à estrutura observada; aprovação local não
+ * substitui autorização no servidor. Operações destrutivas exigem aprovação explícita.
+ * Limites: sem adaptadores reais nesta versão inicial; testes de contrato não
+ * comprovam atomicidade, persistência ou compatibilidade de bancos.
+ */
+(function(root){
+"use strict";
+const dotas=typeof module!=="undefined"&&module.exports?require("../dotas.js"):root.dotas;
+if(!dotas)throw Error("Carregue Dotas Core primeiro");
+// 02 — Configurações e constantes
+const adapters=new Map(), migrations=new Map(), plans=new Map(), auditLog=[];
+let config={adapter:null},manifest=null,busy=false,progress=null,controller=null;
+const structural=["createTable","alterTable","dropTable","renameTable","addColumn","removeColumn","renameColumn","alterColumn","createIndex","dropIndex","addConstraint","removeConstraint","createView","dropView","createTrigger","dropTrigger","executeNative"];
+const required=["getSchema","getMigrationHistory","withLock","applyMigration"];
+const contract=Object.freeze({version:"1.0.0",required:Object.freeze(required.slice())});
+// 03 — Funções privadas universais
+const fail=(code,message)=>{throw Object.assign(Error(message),{code})};
+const clone=x=>JSON.parse(JSON.stringify(x));
+const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
+const canonical=x=>Array.isArray(x)?x.map(canonical):object(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+const checksum=async x=>Array.from(new Uint8Array(await root.crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(canonical(x))))),b=>b.toString(16).padStart(2,"0")).join("");
+const idle=()=>{if(busy)fail("BUSY","Execução ativa")};
+const adapter=()=>adapters.get(config.adapter)||fail("ADAPTER","Adaptador não selecionado");
+const call=async(name,...args)=>{const a=adapter();if(typeof a[name]!=="function")fail("UNSUPPORTED",name);return a[name](...args)};
+const record=(type,data)=>{auditLog.push({type,time:new Date().toISOString(),...data})};
+const validManifest=m=>{if(!object(m)||typeof m.version!=="string"||!m.version||!object(m.tables))fail("MANIFEST","Manifesto inválido");for(const [name,t] of Object.entries(m.tables)){if(!name||!object(t)||!object(t.columns))fail("MANIFEST","Tabela inválida: "+name)}return true};
+const validOperation=o=>{if(!object(o)||!structural.includes(o.type)||!Array.isArray(o.args))fail("OPERATION","Operação inválida");return true};
+const validMigration=m=>{if(!object(m)||typeof m.id!=="string"||!m.id||typeof m.version!=="string"||!m.version||!Array.isArray(m.up)||!m.up.length||!Array.isArray(m.dependsOn??[])||!(m.dependsOn??[]).every(x=>typeof x==="string"))fail("MIGRATION","Migração inválida");m.up.forEach(validOperation);if(m.down!==undefined){if(!Array.isArray(m.down))fail("MIGRATION","down inválido");m.down.forEach(validOperation)}return true};
+const ordered=()=>{const result=[],seen=new Set(),visiting=new Set();function visit(id){if(seen.has(id))return;if(visiting.has(id))fail("CYCLE",id);const m=migrations.get(id)||fail("DEPENDENCY",id);visiting.add(id);for(const d of m.dependsOn??[])visit(d);visiting.delete(id);seen.add(id);result.push(m)}for(const id of migrations.keys())visit(id);return result};
+const history=async()=>{const h=await call("getMigrationHistory");if(!Array.isArray(h))fail("HISTORY","Histórico inválido");return h};
+const applied=async()=>{const map=new Map();for(const h of await history()){if(h.status==="applied")map.set(h.id,h);if(h.status==="rolledBack")map.delete(h.id)}return map};
+const pending=async()=>{const a=await applied();for(const [id,h] of a){const m=migrations.get(id);if(!m||h.checksum!==await checksum(m))fail("DRIFT","Histórico divergente: "+id)}return ordered().filter(m=>!a.has(m.id))};
+const risk=ops=>ops.some(o=>!["createTable","createIndex","createView"].includes(o.type))?"high":"low";
+const diff=(expected,actual)=>{const out=[];for(const group of ["tables","views","triggers"]){const e=expected[group]??{},a=actual[group]??{};for(const k of new Set([...Object.keys(e),...Object.keys(a)])){if(!Object.hasOwn(a,k))out.push({group,name:k,kind:"missing"});else if(!Object.hasOwn(e,k))out.push({group,name:k,kind:"extra"});else if(JSON.stringify(canonical(e[k]))!==JSON.stringify(canonical(a[k])))out.push({group,name:k,kind:"changed"})}}return out};
+async function makePlan(ids,direction="up"){
+ idle();const a=await applied();const list=ids.map(id=>migrations.get(id)||fail("MIGRATION",id));
+ if(new Set(ids).size!==ids.length)fail("PLAN","IDs duplicados");
+ const state=new Set(a.keys());
+ for(const m of list){if(direction==="up"){if(state.has(m.id)||!(m.dependsOn??[]).every(d=>state.has(d)))fail("PLAN","Ordem inválida: "+m.id);state.add(m.id)}else{if(!state.has(m.id)||!m.down?.length||ordered().some(x=>state.has(x.id)&&(x.dependsOn??[]).includes(m.id)))fail("ROLLBACK",m.id);state.delete(m.id)}}
+ const ops=list.flatMap(m=>m[direction]);const p={id:root.crypto.randomUUID(),adapter:config.adapter,direction,ids:ids.slice(),schema:await checksum(await call("getSchema")),history:await checksum(await history()),definitions:await checksum(list),risk:risk(ops),approved:false};
+ plans.set(p.id,p);return clone(p);
+}
+async function execute(id){
+ idle();const p=plans.get(typeof id==="string"?id:id?.id)||fail("PLAN","Plano inexistente");
+ if(!p.approved||p.adapter!==config.adapter)fail("APPROVAL","Plano não autorizado");
+ busy=true;controller=new AbortController();progress={total:p.ids.length,completed:0};
+ try{return await call("withLock",async()=>{
+ const list=p.ids.map(x=>migrations.get(x)||fail("MIGRATION",x));
+ if(p.schema!==await checksum(await call("getSchema"))||p.history!==await checksum(await history())||p.definitions!==await checksum(list))fail("STALE","Plano desatualizado");
+ for(const m of list){if(controller.signal.aborted)fail("ABORT","Cancelado entre migrações");const h=await history();if(h.some(x=>["partial","running","unknown"].includes(x.status)))fail("RECOVERY","Recuperação necessária");
+ const hash=await checksum(m);await call("applyMigration",clone(m),p.direction,{checksum:hash,signal:controller.signal,planId:p.id});
+ const latest=(await history()).filter(x=>x.id===m.id).at(-1);if(latest?.status!==(p.direction==="up"?"applied":"rolledBack")||latest.checksum!==hash)fail("VERIFY","Histórico não confirmado: "+m.id);
+ progress.completed++;record("migration",{id:m.id,direction:p.direction});}
+ plans.delete(p.id);return clone(progress);
+ });}catch(e){record("error",{code:e.code??"ERROR",message:String(e.message)});throw e}finally{busy=false;controller=null}
+}
+// 04 — Front-end: sem APIs exclusivas.
+// 05 — Back-end: execução nativa delegada.
+// 06 — Funções públicas
+const api={
+ init(o={}){idle();return api.configure(o)},
+ configure(o={}){idle();if(!object(o)||Object.keys(o).some(k=>k!=="adapter"))fail("CONFIG","Configuração inválida");if(o.adapter!=null&&!adapters.has(o.adapter))fail("ADAPTER","Desconhecido");config={...config,...o};return api.getConfig()},
+ getConfig:()=>clone(config),async close(){idle();if(config.adapter&&typeof adapter().close==="function")await call("close");config={adapter:null};plans.clear()},
+ getContract:()=>clone(contract),getContractVersion:()=>contract.version,validateContract:m=>validManifest(m),
+ checkCompatibility:async m=>{validManifest(m);return call("checkCompatibility",clone(m))},
+ createManifest:m=>{validManifest(m);return clone(m)},registerManifest(m){idle();manifest=api.createManifest(m);return clone(manifest)},getManifest:()=>clone(manifest),updateManifest:m=>api.registerManifest(m),validateManifest:validManifest,normalizeManifest:m=>{validManifest(m);return canonical(clone(m))},getManifestVersion:()=>manifest?.version??null,getManifestChecksum:()=>checksum(manifest),
+ validateAdapter:a=>{if(!object(a)||!object(a.capabilities)||required.some(k=>typeof a[k]!=="function"))fail("ADAPTER","Contrato inválido");return true},
+ registerAdapter(n,a){idle();if(typeof n!=="string"||!n||adapters.has(n))fail("ADAPTER","Nome inválido ou duplicado");api.validateAdapter(a);adapters.set(n,a);return n},
+ removeAdapter(n){idle();if(config.adapter===n)fail("ADAPTER","Adaptador em uso");return adapters.delete(n)},getAdapter:n=>adapters.has(n)?{name:n,capabilities:clone(adapters.get(n).capabilities)}:null,listAdapters:()=>Array.from(adapters.keys()),getCapabilities:()=>clone(adapter().capabilities),
+ getSchema:()=>call("getSchema"),getSchemaVersion:async()=>{const a=await applied();return Array.from(a.values()).at(-1)?.version??null},
+ listTables:async()=>Object.keys((await api.getSchema()).tables??{}),describeTable:async n=>clone((await api.getSchema()).tables?.[n]??null),
+ compareSchema:async(e=manifest,a)=>{validManifest(e);return diff(e,a??await api.getSchema())},detectDrift:()=>api.compareSchema(),getDifferences:()=>api.compareSchema(),
+ generateMigration:async()=>call("generateMigration",clone(manifest),await api.compareSchema()),
+ createMigration:m=>{validMigration(m);return clone(m)},registerMigration(m){idle();validMigration(m);if(migrations.has(m.id))fail("DUPLICATE",m.id);migrations.set(m.id,clone(m));return clone(m)},
+ async removeMigration(id){idle();if((await history()).some(h=>h.id===id)||Array.from(migrations.values()).some(m=>(m.dependsOn??[]).includes(id)))fail("MIGRATION","Registro protegido");idle();return migrations.delete(id)},
+ getMigration:id=>clone(migrations.get(id)??null),listMigrations:()=>clone(Array.from(migrations.values())),validateMigration:validMigration,validateMigrations:()=>{ordered();return true},getPendingMigrations:async()=>clone(await pending()),getAppliedMigrations:async()=>clone(Array.from((await applied()).values())),getFailedMigrations:async()=>(await history()).filter(h=>["failed","partial","unknown"].includes(h.status)),getMigrationStatus:async id=>(await history()).filter(h=>h.id===id).at(-1)??{id,status:"pending"},getMigrationHistory:history,resolveDependencies:()=>clone(ordered()),verifyChecksum:async(m,h)=>await checksum(m)===h,
+ createPlan:ids=>makePlan(ids),validatePlan:async id=>{const p=plans.get(id);return !!p&&p.adapter===config.adapter&&p.schema===await checksum(await api.getSchema())&&p.history===await checksum(await history())&&p.definitions===await checksum(p.ids.map(x=>migrations.get(x)))},previewMigration:id=>api.getMigration(id),dryRun:async ids=>makePlan(ids??(await pending()).map(m=>m.id)),analyzeRisk:ops=>{ops.forEach(validOperation);return risk(ops)},
+ approvePlan(id,o={}){idle();const p=plans.get(id)||fail("PLAN","Inexistente");if(p.risk==="high"&&o.allowDestructive!==true)fail("APPROVAL","Risco elevado");p.approved=true;return clone(p)},
+ executePlan:execute,runMigration:id=>makePlan([id]),migrate:async()=>makePlan((await pending()).map(m=>m.id)),migrateTo:async version=>{const list=ordered();const i=list.findLastIndex(m=>m.version===version);if(i<0)fail("VERSION","Desconhecida");const a=await applied();return makePlan(list.slice(0,i+1).filter(m=>!a.has(m.id)).map(m=>m.id))},
+ retryMigration:async id=>{if(await call("canRetry",id)!==true)fail("RECOVERY","Retry inseguro");return makePlan([id])},resumeMigration:async id=>{idle();return call("planRecovery",id)},cancelMigration:()=>{if(!controller)return false;controller.abort();return true},
+ rollback:async(n=1)=>{if(!Number.isSafeInteger(n)||n<1)fail("ROLLBACK","Quantidade inválida");return makePlan(Array.from((await applied()).keys()).reverse().slice(0,n),"down")},rollbackMigration:id=>makePlan([id],"down"),rollbackTo:async v=>{const a=Array.from((await applied()).values());const i=a.findLastIndex(h=>h.version===v);if(i<0)fail("VERSION","Desconhecida");return makePlan(a.slice(i+1).reverse().map(h=>h.id),"down")},canRollback:async id=>{try{const p=await makePlan([id],"down");plans.delete(p.id);return true}catch{return false}},
+ validateOperation:validOperation,checkIntegrity:()=>call("checkIntegrity"),audit:async()=>({differences:await api.compareSchema(),history:await history(),integrity:await api.checkIntegrity()}),getAuditLog:()=>clone(auditLog),getStatus:()=>({busy,adapter:config.adapter,manifest:manifest?.version??null}),getProgress:()=>clone(progress),getErrors:()=>clone(auditLog.filter(x=>x.type==="error")),getExecutionHistory:history,
+ importManifest:m=>api.registerManifest(typeof m==="string"?JSON.parse(m):m),exportManifest:()=>JSON.stringify(manifest),importMigrations(items){idle();const list=typeof items==="string"?JSON.parse(items):items;if(!Array.isArray(list))fail("MIGRATION","Lista inválida");const ids=new Set(migrations.keys());for(const m of list){validMigration(m);if(ids.has(m.id))fail("DUPLICATE",m.id);ids.add(m.id)}const copies=clone(list);for(const m of copies)migrations.set(m.id,m);return copies.length},exportMigrations:()=>JSON.stringify(api.listMigrations()),exportHistory:async()=>JSON.stringify(await history())
+};
+for(const [method,key] of [["listColumns","columns"],["listIndexes","indexes"],["listConstraints","constraints"],["listRelations","relations"]])api[method]=async n=>clone((await api.describeTable(n))?.[key]??{});
+for(const [method,key] of [["listViews","views"],["listTriggers","triggers"]])api[method]=async()=>clone((await api.getSchema())[key]??{});
+for(const type of structural)api[type]=(...args)=>{const o={type,args:clone(args)};validOperation(o);return o};
+for(const name of ["listCheckpoints","verifyBackup","isLocked","getLockInfo"])api[name]=(...args)=>call(name,...args);
+for(const name of ["createCheckpoint","backup","restoreCheckpoint","restore","recover","lock","unlock"])api[name]=async(...args)=>{idle();busy=true;try{return await call(name,...args)}finally{busy=false}};
+// 07 — Registro e exportação
+dotas.extend("migration",Object.freeze(api));
+if(typeof module!=="undefined"&&module.exports)module.exports=api;
+})(globalThis);
