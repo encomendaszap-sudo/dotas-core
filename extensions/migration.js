@@ -18,6 +18,69 @@
  * substitui autorização no servidor. Operações destrutivas exigem aprovação explícita.
  * Índices: {nome:{columns:[nomeColuna]}}; relações: {nome:{columns:[nomeColuna],references:{table,columns}}}.
  * Restrições: mapa de definições; semântica específica validada pelo adaptador.
+ * API PÚBLICA — parâmetros e retornos
+ * P = Promise; erros rejeitam P ou lançam Error com code. JSON inválido pode
+ * lançar erro nativo. Consultas de banco exigem adaptador selecionado.
+ * init(options={}) -> config; configure({adapter}) -> config; getConfig() -> config.
+ * close() -> P<void>; encerra adaptador opcional e invalida planos.
+ * getContract() -> objeto; getContractVersion() -> string; validateContract(manifest) -> true.
+ * checkCompatibility(manifest) -> P<resultado do adaptador>.
+ * createManifest(manifest) -> cópia; registerManifest(manifest) -> cópia e registra.
+ * getManifest() -> objeto|null; updateManifest(manifest) -> cópia e substitui.
+ * validateManifest(manifest) -> true; normalizeManifest(manifest) -> JSON ordenado.
+ * getManifestVersion() -> string|null; getManifestChecksum() -> P<string SHA-256>.
+ * registerAdapter(name,adapter) -> nome; removeAdapter(name) -> boolean.
+ * getAdapter(name) -> metadados|null; listAdapters() -> nomes.
+ * validateAdapter(adapter) -> true; getCapabilities() -> objeto.
+ * getSchema() -> P<estrutura>; getSchemaVersion() -> P<string|null>.
+ * listTables() -> P<string[]>; describeTable(name) -> P<objeto|null>.
+ * listColumns(name), listIndexes(name), listConstraints(name), listRelations(name)
+ * -> P<mapa>; listViews(), listTriggers() -> P<mapa>.
+ * compareSchema(expected=manifest,actual?) -> P<diferenças>.
+ * detectDrift(), getDifferences() -> P<diferenças>; generateMigration() -> P<proposta do adaptador>.
+ * createMigration(definition) -> cópia; registerMigration(definition) -> cópia registrada.
+ * removeMigration(id) -> P<boolean>; protege histórico e dependências.
+ * getMigration(id) -> definição|null; listMigrations() -> definições.
+ * validateMigration(definition), validateMigrations() -> true.
+ * getPendingMigrations() -> P<definições>; getAppliedMigrations() -> P<registros>.
+ * getFailedMigrations() -> P<registros históricos de falha>.
+ * getMigrationStatus(id) -> P<registro>; getMigrationHistory() -> P<registros>.
+ * resolveDependencies() -> definições ordenadas; verifyChecksum(definition,hash) -> P<boolean>.
+ * createPlan(ids[]) -> P<plano>; validatePlan(id) -> P<boolean>.
+ * previewMigration(id) -> definição|null; dryRun(ids?) -> P<plano sem escrita no banco>.
+ * analyzeRisk(operations[]) -> high|low; approvePlan(id,{allowDestructive:false}) -> plano.
+ * executePlan(id|plano) -> P<{total,completed}>; exige aprovação e bloqueio.
+ * runMigration(id), migrate(), migrateTo(version) -> P<plano>, NÃO executam.
+ * retryMigration(id) -> P<plano> se adaptador confirmar segurança.
+ * resumeMigration(id) -> P<proposta de recuperação do adaptador>.
+ * cancelMigration() -> boolean; solicita abort, não garante interrupção de DDL.
+ * Operações abaixo recebem argumentos JSON conforme contrato do adaptador,
+ * retornam {type,args}, não executam SQL. Assinaturas sugeridas:
+ * createTable(table,definition); alterTable(table,changes); dropTable(table).
+ * renameTable(table,newName); addColumn(table,column,definition).
+ * removeColumn(table,column); renameColumn(table,column,newName).
+ * alterColumn(table,column,definition); createIndex(table,name,definition).
+ * dropIndex(table,name); addConstraint(table,definition); removeConstraint(table,name).
+ * createView(name,definition); dropView(name); createTrigger(name,definition).
+ * dropTrigger(name); executeNative(command,parameters?).
+ * rollback(count=1), rollbackMigration(id), rollbackTo(version) -> P<plano>.
+ * canRollback(id) -> P<boolean>; não garante reversibilidade física.
+ * createCheckpoint(...args), listCheckpoints(...args), restoreCheckpoint(...args),
+ * backup(...args), restore(...args), verifyBackup(...args), recover(...args)
+ * -> P<resultado do adaptador>; parâmetros específicos do adaptador.
+ * lock(...args), unlock(...args), isLocked(...args), getLockInfo(...args)
+ * -> P<resultado do adaptador>; não substituem withLock na execução.
+ * validateOperation(operation) -> true; checkIntegrity() -> P<resultado do adaptador>.
+ * audit() -> P<{differences,history,integrity}>; getAuditLog() -> registros locais.
+ * getStatus() -> {busy,adapter,manifest}; getProgress() -> progresso|null.
+ * getErrors() -> erros locais; getExecutionHistory() -> P<histórico do banco>.
+ * importManifest(JSON|string) -> manifesto registrado; exportManifest() -> string JSON.
+ * importMigrations(array|string) -> quantidade; exportMigrations() -> string JSON.
+ * exportHistory() -> P<string JSON>.
+ * Erros principais: CONFIG, ADAPTER, JSON, MANIFEST, MIGRATION, OPERATION,
+ * DUPLICATE, DEPENDENCY, CYCLE, HISTORY, DRIFT, PLAN, APPROVAL, STALE,
+ * BUSY, ABORT, RECOVERY, VERIFY, ROLLBACK, VERSION, UNSUPPORTED.
+ * Registro, planos e auditoria local são voláteis; histórico durável é do adaptador.
  * HISTÓRICO: 1.0.4 — validação de referências estruturais.
  * 1.0.3 — proteção durante fechamento e invalidação após recuperação; estado mais recente do histórico.
  * 1.0.2 — invalidação de planos após mudanças de configuração e registros.
