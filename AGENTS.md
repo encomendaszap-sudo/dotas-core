@@ -51,8 +51,8 @@ Núcleo 1.0.0 importado do repositório Base. AJAX implementado em extensions/aj
 
 ## Migration — regras obrigatórias
 
-- Extensão `extensions/migration.js` 1.0.2; 108 funções públicas; sem SQL universal.
+- Extensão `extensions/migration.js` 1.0.3; 108 funções públicas; sem SQL universal.
 - Preservar as sete seções e a API pública. Manifestos e migrações devem ser JSON serializável.
 - Planejar, aprovar e executar separadamente. Invalidar planos quando configuração ou registros mudarem. Nunca executar alterações destrutivas automaticamente.
 - Adaptadores devem garantir bloqueio, histórico durável, verificação estrutural e recuperação. Não simular sucesso de recursos ausentes.
-- Testes de contrato em Node.js 22/24 aprovados no Actions #21; Chromium pendente de confirmação. Adaptadores reais ainda não implementados. Não confundir teste simulado com certificação de banco.
+- Testes de contrato em Node.js 22/24 aprovados no Actions #21; Chromium aprovado no Actions #21 (1.0.2); regressão 1.0.3 pendente. Adaptadores reais ainda não implementados. Não confundir teste simulado com certificação de banco.
