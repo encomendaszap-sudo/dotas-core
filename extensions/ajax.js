@@ -1,4 +1,5 @@
 /**
+ * 01 — Documentação e instruções do agente
  * SERVIÇO: dotas.ajax | VERSÃO: 1.0.0
  * FINALIDADE: transporte HTTP independente, browser e Node >=22, fetch nativo.
  * AGENTE: preserve contratos, não misture regras de negócio, não grave segredos.
@@ -23,11 +24,13 @@
  "use strict";
  const dotas=typeof module!=="undefined"&&module.exports?require("../dotas.js"):root.dotas;
  if(!dotas)throw new Error("Carregue Dotas Core primeiro");
+ // 02 — Configurações e constantes
  const defaults={baseURL:"",timeout:30000,retries:0,retryDelay:300,responseType:"auto",headers:{}};
  let config={...defaults,headers:{}};
  const active=new Map();
  const keys=["baseURL","timeout","retries","retryDelay","responseType","headers","token","credentials","redirect"];
  const types=["auto","json","text","blob","arrayBuffer"];
+ // 03 — Funções privadas universais
  function validate(o){
   for(const k of ["timeout","retries","retryDelay"])if(!Number.isSafeInteger(o[k])||o[k]<0)throw new TypeError(k+" inválido");
   if(o.retries>10||o.timeout>2147483647||o.retryDelay>2147483647)throw new RangeError("Limite excedido");
@@ -43,13 +46,6 @@
   config=next;return snapshot();
  }
  function error(code,message,extra={}){return Object.assign(new Error(message),{name:"DotasAjaxError",code,...extra})}
- function ajax(url,options={}){
-  if(url&&typeof url==="object"){options=url;url=options.url}
-  const id=root.crypto.randomUUID(), controller=new AbortController();
-  const promise=execute(id,controller,url,options);
-  Object.defineProperty(promise,"requestId",{value:id});
-  return promise;
- }
  async function execute(id,controller,url,options){
   const o={...config,...options};validate(o);
   const method=String(o.method??"GET").toUpperCase();
@@ -107,6 +103,18 @@
   }catch(e){if(controller.signal.aborted)throw error(timedOut?"TIMEOUT":"ABORT",timedOut?"Tempo limite excedido":"Requisição cancelada",{id});throw e}
   finally{clearTimeout(timer);external?.removeEventListener("abort",cancel);active.delete(id)}
  }
+ // 04 — Recursos exclusivos do front-end
+ // Nenhum: fetch e tipos de dados são compartilhados.
+ // 05 — Recursos exclusivos do back-end
+ // Nenhum: fetch nativo do Node.js atende ao contrato universal.
+ // 06 — Funções públicas
+ function ajax(url,options={}){
+  if(url&&typeof url==="object"){options=url;url=options.url}
+  const id=root.crypto.randomUUID(), controller=new AbortController();
+  const promise=execute(id,controller,url,options);
+  Object.defineProperty(promise,"requestId",{value:id});
+  return promise;
+ }
  for(const method of ["get","head","options","delete"])ajax[method]=(url,o={})=>ajax(url,{...o,method:method.toUpperCase()});
  for(const method of ["post","put","patch"])ajax[method]=(url,data,o={})=>ajax(url,{...o,method:method.toUpperCase(),data});
  ajax.upload=(url,data,o={})=>ajax(url,{...o,method:o.method??"POST",data});
@@ -115,6 +123,7 @@
  ajax.abort=id=>{const r=active.get(id);if(!r)return false;r.controller.abort();return true};
  ajax.abortAll=()=>{const n=active.size;for(const r of active.values())r.controller.abort();return n};
  ajax.pending=()=>Array.from(active,([id,r])=>({id,method:r.method,startedAt:r.startedAt}));
+ // 07 — Registro e exportação
  dotas.extend("ajax",ajax);
  if(typeof module!=="undefined"&&module.exports)module.exports=ajax;
 })(globalThis);
